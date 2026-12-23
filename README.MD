@@ -13,7 +13,7 @@
 | :---: | :---: | :---: | :---: |
 | <img src="screenshots/home.png" width="200" alt="Home Screen"/> | <img src="screenshots/history.png" width="200" alt="History Screen"/> | <img src="screenshots/themes.png" width="200" alt="Themes Screen"/> | <img src="screenshots/widget.png" width="200" alt="Home Widget"/> |
 
-*(Note: Place your screenshots inside a `screenshots/` folder in the root directory with the filenames above.)*
+
 
 ---
 

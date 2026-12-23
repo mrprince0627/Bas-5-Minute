@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
@@ -132,16 +133,25 @@ fun HomeScreen(
     selectedDurationMinutes: Int,
     isFastTestMode: Boolean,
     quickChips: List<String>,
+    pendingSharedTasks: List<String>,
+    habitChain: List<String>,
+    staleTaskName: String?,
     taskBookmarks: Map<String, String>,
     plannedTask: PlannedTask?,
     todayHistory: List<CompletedTask>,
     isHinglish: Boolean,
     onTaskNameChange: (String) -> Unit,
     onDismissFreezeBanner: () -> Unit,
+    onKeepStaleTask: (String) -> Unit,
+    onRemoveStaleTask: (String) -> Unit,
+    onSaveHabitChain: (List<String>) -> Unit,
+    onStartHabitChain: (List<String>) -> Unit,
     onSelectDurationMinutes: (Int) -> Unit,
     onAddQuickChip: (String) -> Unit,
     onRenameQuickChip: (oldLabel: String, newLabel: String) -> Unit,
     onRemoveQuickChip: (String) -> Unit,
+    onStartSharedTask: (String) -> Unit,
+    onDismissSharedTask: (String) -> Unit,
     onScheduleTomorrow: (task: String, hour: Int, minute: Int) -> Unit,
     onClearPlannedTask: () -> Unit,
     onStartPlannedTask: (task: String) -> Unit,
@@ -167,6 +177,11 @@ fun HomeScreen(
     var scheduleTaskText by remember { mutableStateOf("") }
     var scheduleHour by remember { mutableIntStateOf(10) }
     var scheduleMinute by remember { mutableIntStateOf(0) }
+
+    var showChainDialog by remember { mutableStateOf(false) }
+    var chainStep1 by remember { mutableStateOf("") }
+    var chainStep2 by remember { mutableStateOf("") }
+    var chainStep3 by remember { mutableStateOf("") }
 
     var pendingScheduleAfterPermission by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
     var pendingStartAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -348,6 +363,111 @@ fun HomeScreen(
                                 .size(16.dp)
                                 .clickable { onDismissFreezeBanner() }
                         )
+                    }
+                }
+            }
+
+            if (pendingSharedTasks.isNotEmpty()) {
+                val nextShared = pendingSharedTasks.last()
+                Surface(
+                    color = colors.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BookmarkBorder,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Saved: $nextShared",
+                                color = colors.onSurface,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = {
+                                    startWithNotificationPermission {
+                                        onStartSharedTask(nextShared)
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = "Start",
+                                    color = colors.primary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Dismiss",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { onDismissSharedTask(nextShared) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (staleTaskName != null) {
+                Surface(
+                    color = colors.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Still want to do '$staleTaskName', or remove it?",
+                            color = colors.onSurface,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { onKeepStaleTask(staleTaskName) }) {
+                                Text(
+                                    text = "Keep",
+                                    color = colors.primary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            TextButton(onClick = { onRemoveStaleTask(staleTaskName) }) {
+                                Text(
+                                    text = "Remove",
+                                    color = colors.onSurfaceVariant,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -685,34 +805,66 @@ fun HomeScreen(
                 )
             }
 
-            TextButton(
-                onClick = {
-                    scheduleTaskText = plannedForTomorrow?.taskName ?: taskName
-                    scheduleHour = plannedForTomorrow?.hour ?: 10
-                    scheduleMinute = plannedForTomorrow?.minute ?: 0
-                    showScheduleDialog = true
-                }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Event,
-                    contentDescription = null,
-                    tint = if (plannedForTomorrow != null) colors.primary else colors.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (plannedForTomorrow != null) {
-                        val timeText = formatReminderTime(plannedForTomorrow.hour, plannedForTomorrow.minute)
-                        "Tomorrow: ${plannedForTomorrow.taskName} ($timeText)"
-                    } else {
-                        if (isHinglish) "Schedule for Tomorrow" else "Schedule for Tomorrow"
-                    },
-                    color = if (plannedForTomorrow != null) colors.primary else colors.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                TextButton(
+                    onClick = {
+                        scheduleTaskText = plannedForTomorrow?.taskName ?: taskName
+                        scheduleHour = plannedForTomorrow?.hour ?: 10
+                        scheduleMinute = plannedForTomorrow?.minute ?: 0
+                        showScheduleDialog = true
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Event,
+                        contentDescription = null,
+                        tint = if (plannedForTomorrow != null) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (plannedForTomorrow != null) {
+                            val timeText = formatReminderTime(plannedForTomorrow.hour, plannedForTomorrow.minute)
+                            "Tomorrow ($timeText)"
+                        } else {
+                            "Schedule"
+                        },
+                        color = if (plannedForTomorrow != null) colors.primary else colors.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+
+                TextButton(
+                    onClick = {
+                        chainStep1 = habitChain.getOrNull(0) ?: taskName
+                        chainStep2 = habitChain.getOrNull(1).orEmpty()
+                        chainStep3 = habitChain.getOrNull(2).orEmpty()
+                        showChainDialog = true
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = if (habitChain.size >= 2) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (habitChain.size >= 2) {
+                            "Chain (${habitChain.size})"
+                        } else {
+                            if (isHinglish) "Iske Baad Yeh" else "Chain tasks"
+                        },
+                        color = if (habitChain.size >= 2) colors.primary else colors.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -1077,6 +1229,122 @@ fun HomeScreen(
                             text = "Cancel",
                             color = colors.onSurfaceVariant
                         )
+                    }
+                }
+            }
+        )
+    }
+
+    // Habit-Stacking Chain Dialog ("Iske Baad Yeh")
+    if (showChainDialog) {
+        val currentSteps = listOf(chainStep1, chainStep2, chainStep3)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        AlertDialog(
+            onDismissRequest = { showChainDialog = false },
+            containerColor = colors.surface,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurfaceVariant,
+            title = {
+                Text(
+                    text = if (isHinglish) "Iske Baad Yeh" else "Habit-Stacking Chain",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Link 2 to 3 tasks. A 10s break runs between each step.",
+                        fontSize = 12.sp,
+                        color = colors.onSurfaceVariant
+                    )
+                    TextField(
+                        value = chainStep1,
+                        onValueChange = { if (it.length <= 28) chainStep1 = it },
+                        placeholder = { Text("Step 1 (e.g. Desk Cleanup)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = colors.background,
+                            unfocusedContainerColor = colors.background,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface,
+                            cursorColor = colors.primary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextField(
+                        value = chainStep2,
+                        onValueChange = { if (it.length <= 28) chainStep2 = it },
+                        placeholder = { Text("Step 2 (e.g. Revision)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = colors.background,
+                            unfocusedContainerColor = colors.background,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface,
+                            cursorColor = colors.primary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextField(
+                        value = chainStep3,
+                        onValueChange = { if (it.length <= 28) chainStep3 = it },
+                        placeholder = { Text("Step 3 (optional)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = colors.background,
+                            unfocusedContainerColor = colors.background,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface,
+                            cursorColor = colors.primary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = currentSteps.size >= 2,
+                    onClick = {
+                        onSaveHabitChain(currentSteps)
+                        showChainDialog = false
+                        startWithNotificationPermission {
+                            onStartHabitChain(currentSteps)
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "Start Chain",
+                        color = if (currentSteps.size >= 2) colors.primary else colors.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (habitChain.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                onSaveHabitChain(emptyList())
+                                showChainDialog = false
+                            }
+                        ) {
+                            Text(text = "Clear", color = colors.error)
+                        }
+                    }
+                    TextButton(onClick = { showChainDialog = false }) {
+                        Text(text = "Cancel", color = colors.onSurfaceVariant)
                     }
                 }
             }

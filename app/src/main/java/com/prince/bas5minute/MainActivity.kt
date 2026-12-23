@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -26,7 +27,11 @@ import com.prince.bas5minute.data.CompletedTask
 import com.prince.bas5minute.data.DailyRecord
 import com.prince.bas5minute.data.MAX_STREAK_FREEZES
 import com.prince.bas5minute.data.PlannedTask
+import com.prince.bas5minute.helpers.ShareIntentHelper
+import com.prince.bas5minute.helpers.ShortcutsHelper
 import com.prince.bas5minute.reminder.TomorrowReminderScheduler
+import com.prince.bas5minute.ui.screens.BreathIntroScreen
+import com.prince.bas5minute.ui.screens.ChainTransitionScreen
 import com.prince.bas5minute.ui.screens.HomeScreen
 import com.prince.bas5minute.ui.screens.ProgressScreen
 import com.prince.bas5minute.ui.screens.SettingsScreen
@@ -42,19 +47,28 @@ import java.util.Locale
 
 private const val DEFAULT_DURATION_MINUTES = 5
 private const val FAST_TEST_SECONDS = 10
+private const val TASK_DECAY_MILLIS = 3L * 24L * 60L * 60L * 1000L
 private val TimeStampFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
 class MainActivity : ComponentActivity() {
 
     private var autoStartSignal by mutableIntStateOf(0)
+    private var autoStartTaskOverride by mutableStateOf<String?>(null)
+    private var sharedTaskSignal by mutableIntStateOf(0)
+    private var incomingSharedTask by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         val appPrefs = AppPreferences(applicationContext)
         val initialSnapshot = appPrefs.load()
         val initialThemeDark = initialSnapshot.isDarkTheme
-        if (consumeAutoStartExtra(intent)) {
-            autoStartSignal += 1
+
+        handleIncomingIntent(intent)
+
+        // Defer non-critical shortcut publishing until after first frame renders
+        window.decorView.post {
+            ShortcutsHelper.publishDynamicShortcuts(applicationContext)
         }
 
         enableEdgeToEdge(
@@ -79,6 +93,7 @@ class MainActivity : ComponentActivity() {
             val snapshot = remember { initialSnapshot }
 
             var isDarkMode by remember { mutableStateOf(snapshot.isDarkTheme) }
+            var isPureBlack by remember { mutableStateOf(snapshot.isPureBlack) }
             var selectedAccentIndex by remember { mutableIntStateOf(snapshot.selectedAccentIndex) }
             var useMaterialYou by remember { mutableStateOf(snapshot.useMaterialYou) }
 
@@ -96,6 +111,7 @@ class MainActivity : ComponentActivity() {
 
             Bas5MinuteTheme(
                 darkTheme = isDarkMode,
+                pureBlack = isPureBlack,
                 accentIndex = selectedAccentIndex,
                 useMaterialYou = useMaterialYou
             ) {
@@ -107,12 +123,18 @@ class MainActivity : ComponentActivity() {
                         preferences = preferences,
                         initialIsHinglish = snapshot.isHinglish,
                         initialIsFastTestMode = snapshot.isFastTestMode,
+                        initialEnableBreathingIntro = snapshot.enableBreathingIntro,
                         initialStreakCount = snapshot.streakCount,
                         initialBestStreak = snapshot.bestStreak,
                         initialStreakFreezes = snapshot.streakFreezes,
                         initialStreakSavedByFreeze = snapshot.streakSavedByFreeze,
+                        initialTotalLifetimeSeconds = snapshot.totalLifetimeSeconds,
+                        initialTotalUrgesResisted = snapshot.totalUrgesResisted,
                         initialLastStreakDate = snapshot.lastStreakDate,
                         initialQuickChips = snapshot.quickChips,
+                        initialPendingSharedTasks = snapshot.pendingSharedTasks,
+                        initialHabitChain = snapshot.habitChain,
+                        initialTaskCreatedAt = snapshot.taskCreatedAt,
                         initialLastTaskName = snapshot.lastTaskName,
                         initialTaskBookmarks = snapshot.taskBookmarks,
                         initialPlannedTask = snapshot.plannedTask,
@@ -122,12 +144,20 @@ class MainActivity : ComponentActivity() {
                         initialTimerTotalSeconds = snapshot.timerTotalSeconds,
                         initialTimerTaskName = snapshot.timerTaskName,
                         autoStartSignal = autoStartSignal,
+                        autoStartTaskOverride = autoStartTaskOverride,
+                        sharedTaskSignal = sharedTaskSignal,
+                        incomingSharedTask = incomingSharedTask,
                         isDarkMode = isDarkMode,
+                        isPureBlack = isPureBlack,
                         selectedAccentIndex = selectedAccentIndex,
                         useMaterialYou = useMaterialYou,
                         onToggleDarkMode = { enabled ->
                             isDarkMode = enabled
                             preferences.saveDarkTheme(enabled)
+                        },
+                        onTogglePureBlack = { enabled ->
+                            isPureBlack = enabled
+                            preferences.savePureBlack(enabled)
                         },
                         onSelectAccentIndex = { index ->
                             selectedAccentIndex = index
@@ -146,17 +176,28 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (consumeAutoStartExtra(intent)) {
-            autoStartSignal += 1
-        }
+        handleIncomingIntent(intent)
     }
 
-    private fun consumeAutoStartExtra(intent: Intent?): Boolean {
-        val shouldStart = intent?.getBooleanExtra(EXTRA_AUTO_START_5M, false) == true
-        if (shouldStart) {
-            intent?.removeExtra(EXTRA_AUTO_START_5M)
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+
+        val shared = ShareIntentHelper.extractSharedTask(intent)
+        if (!shared.isNullOrBlank()) {
+            incomingSharedTask = shared
+            sharedTaskSignal += 1
+            Toast.makeText(this, "Saved to Bas 5 Minute: $shared", Toast.LENGTH_SHORT).show()
+            return
         }
-        return shouldStart
+
+        val shouldStart = intent.getBooleanExtra(EXTRA_AUTO_START_5M, false)
+        if (shouldStart) {
+            val shortcutTask = intent.getStringExtra(ShortcutsHelper.EXTRA_SHORTCUT_TASK)
+            intent.removeExtra(EXTRA_AUTO_START_5M)
+            intent.removeExtra(ShortcutsHelper.EXTRA_SHORTCUT_TASK)
+            autoStartTaskOverride = shortcutTask
+            autoStartSignal += 1
+        }
     }
 }
 
@@ -165,12 +206,18 @@ private fun Bas5MinuteApp(
     preferences: AppPreferences,
     initialIsHinglish: Boolean,
     initialIsFastTestMode: Boolean,
+    initialEnableBreathingIntro: Boolean,
     initialStreakCount: Int,
     initialBestStreak: Int,
     initialStreakFreezes: Int,
     initialStreakSavedByFreeze: Boolean,
+    initialTotalLifetimeSeconds: Long,
+    initialTotalUrgesResisted: Int,
     initialLastStreakDate: String?,
     initialQuickChips: List<String>,
+    initialPendingSharedTasks: List<String>,
+    initialHabitChain: List<String>,
+    initialTaskCreatedAt: Map<String, Long>,
     initialLastTaskName: String,
     initialTaskBookmarks: Map<String, String>,
     initialPlannedTask: PlannedTask?,
@@ -180,10 +227,15 @@ private fun Bas5MinuteApp(
     initialTimerTotalSeconds: Int,
     initialTimerTaskName: String,
     autoStartSignal: Int,
+    autoStartTaskOverride: String?,
+    sharedTaskSignal: Int,
+    incomingSharedTask: String?,
     isDarkMode: Boolean,
+    isPureBlack: Boolean,
     selectedAccentIndex: Int,
     useMaterialYou: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
+    onTogglePureBlack: (Boolean) -> Unit,
     onSelectAccentIndex: (Int) -> Unit,
     onToggleMaterialYou: (Boolean) -> Unit
 ) {
@@ -201,25 +253,35 @@ private fun Bas5MinuteApp(
     }
     var isHinglish by remember { mutableStateOf(initialIsHinglish) }
     var isFastTestMode by remember { mutableStateOf(initialIsFastTestMode) }
+    var enableBreathingIntro by remember { mutableStateOf(initialEnableBreathingIntro) }
     var selectedDurationMinutes by remember { mutableIntStateOf(DEFAULT_DURATION_MINUTES) }
     var taskName by remember {
         mutableStateOf(
-            if (hasActivePersistedTimer && initialTimerTaskName.isNotBlank()) {
-                initialTimerTaskName
-            } else {
-                initialLastTaskName
+            when {
+                !autoStartTaskOverride.isNullOrBlank() -> autoStartTaskOverride
+                hasActivePersistedTimer && initialTimerTaskName.isNotBlank() -> initialTimerTaskName
+                else -> initialLastTaskName
             }
         )
     }
     var timerSessionId by remember { mutableIntStateOf(0) }
     var lastHandledAutoStart by remember { mutableIntStateOf(autoStartSignal) }
+    var lastHandledSharedSignal by remember { mutableIntStateOf(0) }
 
     var quickChips by remember { mutableStateOf(initialQuickChips) }
+    var pendingSharedTasks by remember { mutableStateOf(initialPendingSharedTasks) }
+    var habitChain by remember { mutableStateOf(initialHabitChain) }
+    var taskCreatedAt by remember { mutableStateOf(initialTaskCreatedAt) }
+    var activeChain by remember { mutableStateOf<List<String>>(emptyList()) }
+    var activeChainIndex by remember { mutableIntStateOf(0) }
+    var completedChainTaskName by remember { mutableStateOf("") }
     var taskBookmarks by remember { mutableStateOf(initialTaskBookmarks) }
     var plannedTask by remember { mutableStateOf(initialPlannedTask) }
     var streakCount by remember { mutableIntStateOf(initialStreakCount) }
     var bestStreak by remember { mutableIntStateOf(initialBestStreak) }
     var streakFreezes by remember { mutableIntStateOf(initialStreakFreezes) }
+    var totalLifetimeSeconds by remember { mutableStateOf(initialTotalLifetimeSeconds) }
+    var totalUrgesResisted by remember { mutableIntStateOf(initialTotalUrgesResisted) }
     var streakSavedByFreeze by remember { mutableStateOf(initialStreakSavedByFreeze) }
     var awardedFreezeNow by remember { mutableStateOf(false) }
     var lastStreakDate by remember { mutableStateOf(initialLastStreakDate) }
@@ -235,16 +297,36 @@ private fun Bas5MinuteApp(
         )
     }
     var lastBonusSeconds by remember { mutableIntStateOf(0) }
+    var lastUrgesResisted by remember { mutableIntStateOf(0) }
 
+    // Handle Dynamic App Shortcut / Widget auto-start signals
     LaunchedEffect(autoStartSignal) {
         if (autoStartSignal > lastHandledAutoStart) {
             lastHandledAutoStart = autoStartSignal
             selectedDurationMinutes = DEFAULT_DURATION_MINUTES
             lastSessionDurationSeconds = DEFAULT_DURATION_MINUTES * 60
             activeTimerEndTimestamp = 0L
-            taskName = taskName.ifBlank { initialLastTaskName }
+            taskName = autoStartTaskOverride?.takeIf { it.isNotBlank() }
+                ?: taskName.ifBlank { initialLastTaskName }
+            preferences.saveLastTaskName(taskName)
             timerSessionId += 1
             currentScreen = "TIMER"
+        }
+    }
+
+    // Handle incoming Android Share-Sheet text/links
+    LaunchedEffect(sharedTaskSignal) {
+        if (sharedTaskSignal > lastHandledSharedSignal && !incomingSharedTask.isNullOrBlank()) {
+            lastHandledSharedSignal = sharedTaskSignal
+            val cleaned = incomingSharedTask.trim()
+            val updated = (pendingSharedTasks.filterNot { it == cleaned } + cleaned)
+            pendingSharedTasks = updated
+            preferences.savePendingSharedTasks(updated)
+            val updatedTs = taskCreatedAt + (cleaned.lowercase() to System.currentTimeMillis())
+            taskCreatedAt = updatedTs
+            preferences.saveTaskCreatedAt(updatedTs)
+            taskName = cleaned
+            currentScreen = "HOME"
         }
     }
 
@@ -252,6 +334,48 @@ private fun Bas5MinuteApp(
         FAST_TEST_SECONDS
     } else {
         selectedDurationMinutes * 60
+    }
+
+    // Seed missing createdAt timestamps once so decay tracking starts cleanly
+    LaunchedEffect(Unit) {
+        val now = System.currentTimeMillis()
+        var changed = false
+        val updated = taskCreatedAt.toMutableMap()
+        (quickChips + pendingSharedTasks).forEach { label ->
+            val key = label.trim().lowercase()
+            if (key.isNotEmpty() && !updated.containsKey(key)) {
+                updated[key] = now
+                changed = true
+            }
+        }
+        if (changed) {
+            taskCreatedAt = updated
+            preferences.saveTaskCreatedAt(updated)
+        }
+    }
+
+    val staleTaskName = remember(quickChips, pendingSharedTasks, taskCreatedAt) {
+        val now = System.currentTimeMillis()
+        val uncompleted = pendingSharedTasks + quickChips
+        uncompleted.firstOrNull { label ->
+            val created = taskCreatedAt[label.trim().lowercase()] ?: return@firstOrNull false
+            (now - created) >= TASK_DECAY_MILLIS
+        }
+    }
+
+    val beginSessionFlow: (String) -> Unit = { targetTask ->
+        activeChain = emptyList()
+        activeChainIndex = 0
+        taskName = targetTask
+        preferences.saveLastTaskName(targetTask)
+        lastSessionDurationSeconds = activeSessionSeconds
+        activeTimerEndTimestamp = 0L
+        if (enableBreathingIntro) {
+            currentScreen = "BREATH"
+        } else {
+            timerSessionId += 1
+            currentScreen = "TIMER"
+        }
     }
 
     when (currentScreen) {
@@ -263,12 +387,52 @@ private fun Bas5MinuteApp(
             selectedDurationMinutes = selectedDurationMinutes,
             isFastTestMode = isFastTestMode,
             quickChips = quickChips,
+            pendingSharedTasks = pendingSharedTasks,
+            habitChain = habitChain,
+            staleTaskName = staleTaskName,
             taskBookmarks = taskBookmarks,
             plannedTask = plannedTask,
             todayHistory = todayHistory,
             isHinglish = isHinglish,
             onTaskNameChange = { taskName = it },
             onDismissFreezeBanner = { streakSavedByFreeze = false },
+            onKeepStaleTask = { staleLabel ->
+                val updated = taskCreatedAt + (staleLabel.trim().lowercase() to System.currentTimeMillis())
+                taskCreatedAt = updated
+                preferences.saveTaskCreatedAt(updated)
+            },
+            onRemoveStaleTask = { staleLabel ->
+                val updatedChips = quickChips.filterNot { it == staleLabel }
+                val updatedShared = pendingSharedTasks.filterNot { it == staleLabel }
+                quickChips = updatedChips
+                pendingSharedTasks = updatedShared
+                val updatedTimestamps = taskCreatedAt - staleLabel.trim().lowercase()
+                taskCreatedAt = updatedTimestamps
+                preferences.saveQuickChips(updatedChips)
+                preferences.savePendingSharedTasks(updatedShared)
+                preferences.saveTaskCreatedAt(updatedTimestamps)
+                if (taskName == staleLabel) taskName = ""
+            },
+            onSaveHabitChain = { steps ->
+                habitChain = steps
+                preferences.saveHabitChain(steps)
+            },
+            onStartHabitChain = { steps ->
+                if (steps.size >= 2) {
+                    activeChain = steps
+                    activeChainIndex = 0
+                    taskName = steps.first()
+                    preferences.saveLastTaskName(taskName)
+                    lastSessionDurationSeconds = activeSessionSeconds
+                    activeTimerEndTimestamp = 0L
+                    if (enableBreathingIntro) {
+                        currentScreen = "BREATH"
+                    } else {
+                        timerSessionId += 1
+                        currentScreen = "TIMER"
+                    }
+                }
+            },
             onSelectDurationMinutes = { mins ->
                 selectedDurationMinutes = mins
                 if (isFastTestMode) {
@@ -282,6 +446,9 @@ private fun Bas5MinuteApp(
                     val updated = quickChips + label
                     quickChips = updated
                     preferences.saveQuickChips(updated)
+                    val updatedTs = taskCreatedAt + (label.trim().lowercase() to System.currentTimeMillis())
+                    taskCreatedAt = updatedTs
+                    preferences.saveTaskCreatedAt(updatedTs)
                 }
             },
             onRenameQuickChip = { oldLabel, newLabel ->
@@ -296,7 +463,6 @@ private fun Bas5MinuteApp(
                         taskName = newLabel
                         preferences.saveLastTaskName(newLabel)
                     }
-                    // Migrate saved bookmark note if present
                     val oldKey = oldLabel.trim().lowercase()
                     val newKey = newLabel.trim().lowercase()
                     val existingNote = taskBookmarks[oldKey]
@@ -312,6 +478,17 @@ private fun Bas5MinuteApp(
                 quickChips = updated
                 if (taskName == label) taskName = ""
                 preferences.saveQuickChips(updated)
+            },
+            onStartSharedTask = { sharedLabel ->
+                val updated = pendingSharedTasks.filterNot { it == sharedLabel }
+                pendingSharedTasks = updated
+                preferences.savePendingSharedTasks(updated)
+                beginSessionFlow(sharedLabel)
+            },
+            onDismissSharedTask = { sharedLabel ->
+                val updated = pendingSharedTasks.filterNot { it == sharedLabel }
+                pendingSharedTasks = updated
+                preferences.savePendingSharedTasks(updated)
             },
             onScheduleTomorrow = { plannedName, hour, minute ->
                 val tomorrow = LocalDate.now().plusDays(1)
@@ -337,27 +514,50 @@ private fun Bas5MinuteApp(
                 TomorrowReminderScheduler.cancel(context)
             },
             onStartPlannedTask = { plannedName ->
-                taskName = plannedName
-                preferences.saveLastTaskName(plannedName)
                 plannedTask = null
                 preferences.savePlannedTask(null)
                 TomorrowReminderScheduler.cancel(context)
-                lastSessionDurationSeconds = activeSessionSeconds
-                activeTimerEndTimestamp = 0L
-                timerSessionId += 1
-                currentScreen = "TIMER"
+                beginSessionFlow(plannedName)
             },
             onOpenProgress = { currentScreen = "PROGRESS" },
             onOpenStreak = { currentScreen = "STREAK" },
             onOpenSettings = { currentScreen = "SETTINGS" },
-            onStartClick = {
-                lastSessionDurationSeconds = activeSessionSeconds
-                activeTimerEndTimestamp = 0L
-                preferences.saveLastTaskName(taskName)
+            onStartClick = { beginSessionFlow(taskName) }
+        )
+
+        "BREATH" -> BreathIntroScreen(
+            isHinglish = isHinglish,
+            onComplete = {
                 timerSessionId += 1
                 currentScreen = "TIMER"
-            }
+            },
+            onCancel = { currentScreen = "HOME" }
         )
+
+        "CHAIN_TRANSITION" -> {
+            val nextTask = activeChain.getOrNull(activeChainIndex + 1).orEmpty()
+            ChainTransitionScreen(
+                completedTaskName = completedChainTaskName,
+                nextTaskName = nextTask,
+                stepNumber = activeChainIndex + 2,
+                totalSteps = activeChain.size,
+                isHinglish = isHinglish,
+                onStartNextNow = {
+                    activeChainIndex += 1
+                    taskName = nextTask
+                    preferences.saveLastTaskName(nextTask)
+                    lastSessionDurationSeconds = activeSessionSeconds
+                    activeTimerEndTimestamp = 0L
+                    timerSessionId += 1
+                    currentScreen = "TIMER"
+                },
+                onStopChain = {
+                    activeChain = emptyList()
+                    activeChainIndex = 0
+                    currentScreen = "VICTORY"
+                }
+            )
+        }
 
         "STREAK" -> StreakScreen(
             streakCount = streakCount,
@@ -371,29 +571,63 @@ private fun Bas5MinuteApp(
         "PROGRESS" -> ProgressScreen(
             weeklyHistory = weeklyHistory,
             taskLogsByDate = taskLogsByDate,
+            streakCount = streakCount,
             bestStreak = bestStreak,
             streakFreezes = streakFreezes,
+            totalLifetimeSeconds = totalLifetimeSeconds,
             isDarkMode = isDarkMode,
+            isPureBlack = isPureBlack,
             isHinglish = isHinglish,
             onBack = { currentScreen = "HOME" }
         )
 
         "SETTINGS" -> SettingsScreen(
             isDarkMode = isDarkMode,
+            isPureBlack = isPureBlack,
             selectedAccentIndex = selectedAccentIndex,
             useMaterialYou = useMaterialYou,
             isHinglish = isHinglish,
+            enableBreathingIntro = enableBreathingIntro,
             isFastTestMode = isFastTestMode,
             onToggleDarkMode = onToggleDarkMode,
+            onTogglePureBlack = onTogglePureBlack,
             onSelectAccentIndex = onSelectAccentIndex,
             onToggleMaterialYou = onToggleMaterialYou,
             onToggleLanguage = { enabled ->
                 isHinglish = enabled
                 preferences.saveHinglish(enabled)
             },
+            onToggleBreathingIntro = { enabled ->
+                enableBreathingIntro = enabled
+                preferences.saveEnableBreathingIntro(enabled)
+            },
             onToggleFastTestMode = { enabled ->
                 isFastTestMode = enabled
                 preferences.saveFastTestMode(enabled)
+            },
+            onExportBackupJson = { preferences.exportAllDataJson() },
+            onRestoreBackupJson = { rawDataJson ->
+                val restored = preferences.importAllDataJson(rawDataJson)
+                streakCount = restored.streakCount
+                bestStreak = restored.bestStreak
+                streakFreezes = restored.streakFreezes
+                totalLifetimeSeconds = restored.totalLifetimeSeconds
+                totalUrgesResisted = restored.totalUrgesResisted
+                lastStreakDate = restored.lastStreakDate
+                quickChips = restored.quickChips
+                pendingSharedTasks = restored.pendingSharedTasks
+                habitChain = restored.habitChain
+                taskBookmarks = restored.taskBookmarks
+                taskCreatedAt = restored.taskCreatedAt
+                plannedTask = restored.plannedTask
+                weeklyHistory = restored.weeklyHistory
+                taskLogsByDate = restored.taskLogsByDate
+                isHinglish = restored.isHinglish
+                enableBreathingIntro = restored.enableBreathingIntro
+                onToggleDarkMode(restored.isDarkTheme)
+                onTogglePureBlack(restored.isPureBlack)
+                onSelectAccentIndex(restored.selectedAccentIndex)
+                onToggleMaterialYou(restored.useMaterialYou)
             },
             onBack = { currentScreen = "HOME" }
         )
@@ -409,19 +643,26 @@ private fun Bas5MinuteApp(
                     activeTimerEndTimestamp = 0L
                     currentScreen = "HOME"
                 },
-                onFinishToVictory = { bonusSeconds ->
+                onFinishToVictory = { bonusSeconds, urgesResisted ->
                     lastBonusSeconds = bonusSeconds
+                    lastUrgesResisted = urgesResisted
                     awardedFreezeNow = false
                     val today = LocalDate.now().toString()
-                    val timeLabel = LocalTime.now().format(TimeStampFormatter)
+                    val nowTime = LocalTime.now()
+                    val timeLabel = nowTime.format(TimeStampFormatter)
                     val savedTaskName = taskName.ifBlank { "Focus session" }
                     preferences.saveLastTaskName(taskName)
                     val completedItem = CompletedTask(
                         taskName = savedTaskName,
                         baseSeconds = lastSessionDurationSeconds,
                         bonusSeconds = bonusSeconds,
-                        completedTime = timeLabel
+                        completedTime = timeLabel,
+                        completedHour = nowTime.hour
                     )
+                    // Refresh decay timestamp on completion
+                    val updatedTs = taskCreatedAt + (savedTaskName.trim().lowercase() to System.currentTimeMillis())
+                    taskCreatedAt = updatedTs
+                    preferences.saveTaskCreatedAt(updatedTs)
 
                     val isFirstToday = lastStreakDate != today
                     val existingTodayLogs = taskLogsByDate[today].orEmpty()
@@ -449,16 +690,28 @@ private fun Bas5MinuteApp(
                     val updatedHistory = weeklyHistory + (today to updatedDay)
                     weeklyHistory = updatedHistory
 
+                    totalLifetimeSeconds += (lastSessionDurationSeconds + bonusSeconds).toLong()
+                    totalUrgesResisted += urgesResisted
+
                     preferences.saveProgress(
                         streakCount = streakCount,
                         bestStreak = bestStreak,
                         streakFreezes = streakFreezes,
+                        totalLifetimeSeconds = totalLifetimeSeconds,
+                        totalUrgesResisted = totalUrgesResisted,
                         lastStreakDate = lastStreakDate,
                         weeklyHistory = updatedHistory,
                         taskLogsByDate = updatedLogsByDate
                     )
 
-                    currentScreen = "VICTORY"
+                    if (activeChainIndex + 1 < activeChain.size) {
+                        completedChainTaskName = savedTaskName
+                        currentScreen = "CHAIN_TRANSITION"
+                    } else {
+                        activeChain = emptyList()
+                        activeChainIndex = 0
+                        currentScreen = "VICTORY"
+                    }
                 }
             )
         }
@@ -474,6 +727,7 @@ private fun Bas5MinuteApp(
                 },
                 sessionDurationSeconds = lastSessionDurationSeconds,
                 bonusSeconds = lastBonusSeconds,
+                urgesResisted = lastUrgesResisted,
                 streakDays = streakCount,
                 streakFreezes = streakFreezes,
                 awardedFreezeNow = awardedFreezeNow,
@@ -491,6 +745,7 @@ private fun Bas5MinuteApp(
                         preferences.saveTaskBookmarks(updatedBookmarks)
                     }
                     lastBonusSeconds = 0
+                    lastUrgesResisted = 0
                     awardedFreezeNow = false
                     currentScreen = "HOME"
                 }

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
@@ -92,7 +93,7 @@ fun TimerScreen(
     isDarkMode: Boolean,
     isHinglish: Boolean,
     onBackHome: () -> Unit,
-    onFinishToVictory: (bonusSeconds: Int) -> Unit,
+    onFinishToVictory: (bonusSeconds: Int, urgesResisted: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -128,6 +129,7 @@ fun TimerScreen(
 
     var isHapticEnabled by remember { mutableStateOf(true) }
     var isPulseEnabled by remember { mutableStateOf(true) }
+    var urgesResisted by remember { mutableIntStateOf(0) }
     var showExitDialog by remember { mutableStateOf(false) }
 
     val startServiceWithEnd: (Long) -> Unit = { targetEnd ->
@@ -470,7 +472,7 @@ fun TimerScreen(
                     Button(
                         onClick = {
                             stopServiceCleanly()
-                            onFinishToVictory(0)
+                            onFinishToVictory(0, urgesResisted)
                         },
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -526,10 +528,55 @@ fun TimerScreen(
                 }
             }
         } else {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Surface(
+                    color = colors.surface,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(
+                        1.dp,
+                        if (urgesResisted > 0) ringColor.copy(alpha = 0.55f) else colors.outline
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            urgesResisted += 1
+                            if (isHapticEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SelfImprovement,
+                            contentDescription = null,
+                            tint = if (urgesResisted > 0) ringColor else colors.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (urgesResisted > 0) {
+                                "+1 Urge Resisted · $urgesResisted"
+                            } else {
+                                "+1 Urge Resisted"
+                            },
+                            color = if (urgesResisted > 0) colors.onSurface else colors.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 OutlinedButton(
                     onClick = {
                         val nextRunning = !isRunning
@@ -575,7 +622,7 @@ fun TimerScreen(
                             if (isHapticEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                            onFinishToVictory(bonusSeconds)
+                            onFinishToVictory(bonusSeconds, urgesResisted)
                         },
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -598,6 +645,7 @@ fun TimerScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

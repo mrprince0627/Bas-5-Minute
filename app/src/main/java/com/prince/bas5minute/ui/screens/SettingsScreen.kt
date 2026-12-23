@@ -1,7 +1,10 @@
 package com.prince.bas5minute.ui.screens
 
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +27,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,40 +38,120 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prince.bas5minute.helpers.BackupCryptoHelper
+import com.prince.bas5minute.helpers.BackupReadResult
 import com.prince.bas5minute.ui.theme.AccentPresets
 
-const val DEVELOPER_NAME = "Your Name"
+const val DEVELOPER_NAME = "Prince Saini"
 const val APP_VERSION = "1.0.0"
 
 @Composable
 fun SettingsScreen(
     isDarkMode: Boolean,
+    isPureBlack: Boolean,
     selectedAccentIndex: Int,
     useMaterialYou: Boolean,
     isHinglish: Boolean,
+    enableBreathingIntro: Boolean,
     isFastTestMode: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
+    onTogglePureBlack: (Boolean) -> Unit,
     onSelectAccentIndex: (Int) -> Unit,
     onToggleMaterialYou: (Boolean) -> Unit,
     onToggleLanguage: (Boolean) -> Unit,
+    onToggleBreathingIntro: (Boolean) -> Unit,
     onToggleFastTestMode: (Boolean) -> Unit,
+    onExportBackupJson: () -> String,
+    onRestoreBackupJson: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val softSurface = colors.surfaceVariant.copy(alpha = 0.35f)
     val hairline = colors.outline.copy(alpha = 0.45f)
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val dynamicActive = useMaterialYou && supportsDynamicColor
+
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf("") }
+    var pendingExportPassword by remember { mutableStateOf("") }
+
+    var pendingEncryptedImportContent by remember { mutableStateOf<String?>(null) }
+    var importPassword by remember { mutableStateOf("") }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val rawData = onExportBackupJson()
+            val payload = BackupCryptoHelper.wrapBackup(rawData, pendingExportPassword)
+            context.contentResolver.openOutputStream(uri)?.use { stream ->
+                stream.write(payload.toByteArray(Charsets.UTF_8))
+                stream.flush()
+            }
+            val msg = if (pendingExportPassword.isNotBlank()) {
+                "Encrypted backup saved"
+            } else {
+                "Backup saved"
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(context, "Could not save backup", Toast.LENGTH_SHORT).show()
+        }
+        pendingExportPassword = ""
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val fileContent = runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()
+
+        if (fileContent.isNullOrBlank()) {
+            Toast.makeText(context, "Could not read backup file", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+
+        when (val result = BackupCryptoHelper.unwrapBackup(fileContent)) {
+            is BackupReadResult.PlainData -> {
+                runCatching {
+                    onRestoreBackupJson(result.dataJson)
+                    Toast.makeText(context, "Backup restored", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(context, "Invalid backup data", Toast.LENGTH_SHORT).show()
+                }
+            }
+            is BackupReadResult.NeedsPassword -> {
+                importPassword = ""
+                pendingEncryptedImportContent = fileContent
+            }
+            is BackupReadResult.Error -> {
+                Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     BackHandler(onBack = onBack)
 
@@ -102,7 +188,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.size(48.dp))
         }
 
-        // Preferences Section (Flat layout with hairline dividers)
+        // Preferences Section
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Preferences",
@@ -120,10 +206,29 @@ fun SettingsScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsToggleRow(
                         title = "Dark mode",
-                        subtitle = if (isDarkMode) "AMOLED black " else "Light off-white ",
+                        subtitle = if (isDarkMode) {
+                            if (isPureBlack) "Pure pitch black (#000000)" else "AMOLED dark (#0D0D0D)"
+                        } else {
+                            "Light off-white (#F8F9FA)"
+                        },
                         checked = isDarkMode,
                         onCheckedChange = onToggleDarkMode
                     )
+
+                    if (isDarkMode) {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = hairline,
+                            modifier = Modifier.padding(horizontal = 18.dp)
+                        )
+
+                        SettingsToggleRow(
+                            title = "Pure Pitch Black",
+                            subtitle = "AMOLED battery saver (#000000)",
+                            checked = isPureBlack,
+                            onCheckedChange = onTogglePureBlack
+                        )
+                    }
 
                     HorizontalDivider(
                         thickness = 1.dp,
@@ -145,6 +250,19 @@ fun SettingsScreen(
                     )
 
                     SettingsToggleRow(
+                        title = "5-second calming breath",
+                        subtitle = "Brief pause before the timer starts",
+                        checked = enableBreathingIntro,
+                        onCheckedChange = onToggleBreathingIntro
+                    )
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = hairline,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+
+                    SettingsToggleRow(
                         title = "10-second test",
                         subtitle = "Use a 10s timer instead of 5 mins",
                         checked = isFastTestMode,
@@ -157,7 +275,7 @@ fun SettingsScreen(
         // App Color Section
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Theme",
+                text = "App color",
                 color = colors.onSurfaceVariant,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -260,6 +378,94 @@ fun SettingsScreen(
             }
         }
 
+        // Offline Encrypted Backup & Restore Section
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Backup",
+                color = colors.onSurfaceVariant,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+
+            Surface(
+                color = softSurface,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                exportPassword = ""
+                                showExportDialog = true
+                            }
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Export backup (.b5m)",
+                                color = colors.onSurface,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Optional AES-256 password encryption",
+                                color = colors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = hairline,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                            }
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Upload,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Restore backup",
+                                color = colors.onSurface,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Import a .b5m or .json backup file",
+                                color = colors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // About Section (Clean flat layout)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -297,9 +503,9 @@ fun SettingsScreen(
 
                 Text(
                     text = if (isHinglish) {
-                        "Kisi bhi mushkil kaam ko sirf 5 minute do. Shuruat hi sabse bada hurdle hota hai uske baad aage badhna aasan ho jaata hai."
+                        "Kisi bhi mushkil kaam ko sirf 5 minute do. Shuruat hi sabse bada hurdle hota hai — uske baad aage badhna aasan ho jaata hai."
                     } else {
-                        "Commit to just 5 minutes on a task you keep postponing. Starting is the main hurdle continuing usually feels much easier."
+                        "Commit to just 5 minutes on a task you keep postponing. Starting is the main hurdle; continuing usually feels much easier."
                     },
                     color = colors.onSurfaceVariant,
                     fontSize = 14.sp,
@@ -313,6 +519,149 @@ fun SettingsScreen(
                 AboutInfoRow(label = "Developer", value = DEVELOPER_NAME)
             }
         }
+    }
+
+    // Export Backup Password Dialog
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            containerColor = colors.surface,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurfaceVariant,
+            title = {
+                Text(
+                    text = "Export backup",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Add a password/PIN to encrypt with AES-256, or leave blank for plain JSON.",
+                        fontSize = 13.sp,
+                        color = colors.onSurfaceVariant
+                    )
+                    TextField(
+                        value = exportPassword,
+                        onValueChange = { exportPassword = it },
+                        placeholder = { Text("Optional password or PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = colors.background,
+                            unfocusedContainerColor = colors.background,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface,
+                            cursorColor = colors.primary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingExportPassword = exportPassword.trim()
+                        showExportDialog = false
+                        exportLauncher.launch("bas5minute_backup.b5m")
+                    }
+                ) {
+                    Text(
+                        text = "Save",
+                        color = colors.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportDialog = false }) {
+                    Text(text = "Cancel", color = colors.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    // Encrypted Restore Password Dialog
+    if (pendingEncryptedImportContent != null) {
+        val rawEncrypted = pendingEncryptedImportContent!!
+        AlertDialog(
+            onDismissRequest = { pendingEncryptedImportContent = null },
+            containerColor = colors.surface,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurfaceVariant,
+            title = {
+                Text(
+                    text = "Decrypt backup",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Enter the password or PIN used to encrypt this file.",
+                        fontSize = 13.sp,
+                        color = colors.onSurfaceVariant
+                    )
+                    TextField(
+                        value = importPassword,
+                        onValueChange = { importPassword = it },
+                        placeholder = { Text("Password or PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = colors.background,
+                            unfocusedContainerColor = colors.background,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = colors.onSurface,
+                            unfocusedTextColor = colors.onSurface,
+                            cursorColor = colors.primary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        when (val result = BackupCryptoHelper.unwrapBackup(rawEncrypted, importPassword)) {
+                            is BackupReadResult.PlainData -> {
+                                runCatching {
+                                    onRestoreBackupJson(result.dataJson)
+                                    Toast.makeText(context, "Backup restored", Toast.LENGTH_SHORT).show()
+                                    pendingEncryptedImportContent = null
+                                }.onFailure {
+                                    Toast.makeText(context, "Invalid backup data", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            is BackupReadResult.Error -> {
+                                Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                            }
+                            is BackupReadResult.NeedsPassword -> {
+                                Toast.makeText(context, "Please enter a password", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "Restore",
+                        color = colors.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingEncryptedImportContent = null }) {
+                    Text(text = "Cancel", color = colors.onSurfaceVariant)
+                }
+            }
+        )
     }
 }
 

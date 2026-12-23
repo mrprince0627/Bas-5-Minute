@@ -13,7 +13,8 @@ data class CompletedTask(
     val taskName: String,
     val baseSeconds: Int,
     val bonusSeconds: Int = 0,
-    val completedTime: String = ""
+    val completedTime: String = "",
+    val completedHour: Int = -1
 ) {
     val durationSeconds: Int get() = baseSeconds + bonusSeconds
 }
@@ -36,13 +37,20 @@ data class AppStateSnapshot(
     val bestStreak: Int,
     val streakFreezes: Int,
     val streakSavedByFreeze: Boolean,
+    val totalLifetimeSeconds: Long,
+    val totalUrgesResisted: Int,
     val lastStreakDate: String?,
     val isDarkTheme: Boolean,
+    val isPureBlack: Boolean,
     val selectedAccentIndex: Int,
     val useMaterialYou: Boolean,
     val isHinglish: Boolean,
     val isFastTestMode: Boolean,
+    val enableBreathingIntro: Boolean,
     val quickChips: List<String>,
+    val pendingSharedTasks: List<String>,
+    val habitChain: List<String>,
+    val taskCreatedAt: Map<String, Long>,
     val lastTaskName: String,
     val taskBookmarks: Map<String, String>,
     val plannedTask: PlannedTask?,
@@ -62,6 +70,7 @@ class AppPreferences(context: Context) {
 
     fun load(): AppStateSnapshot {
         val today = LocalDate.now()
+        val todayString = today.toString()
 
         var streakCount = prefs.getInt(KEY_STREAK_COUNT, 0)
         val bestStreak = prefs.getInt(KEY_BEST_STREAK, 0)
@@ -92,25 +101,39 @@ class AppPreferences(context: Context) {
         }
 
         val taskLogsByDate = loadTaskLogsByDate()
+        val weeklyHistory = decodeWeeklyHistory(prefs.getString(KEY_WEEKLY_HISTORY, null))
         val quickChips = loadUnifiedQuickChips()
         val plannedTask = loadPlannedTask(today)
+
+        var totalLifetimeSeconds = prefs.getLong(KEY_TOTAL_LIFETIME_SECONDS, -1L)
+        if (totalLifetimeSeconds < 0L) {
+            totalLifetimeSeconds = weeklyHistory.values.sumOf { (it.baseSeconds + it.bonusSeconds).toLong() }
+            prefs.edit().putLong(KEY_TOTAL_LIFETIME_SECONDS, totalLifetimeSeconds).apply()
+        }
 
         return AppStateSnapshot(
             streakCount = streakCount,
             bestStreak = bestStreak,
             streakFreezes = streakFreezes,
             streakSavedByFreeze = streakSavedByFreeze,
+            totalLifetimeSeconds = totalLifetimeSeconds,
+            totalUrgesResisted = prefs.getInt(KEY_TOTAL_URGES_RESISTED, 0),
             lastStreakDate = lastStreakDate,
             isDarkTheme = prefs.getBoolean(KEY_IS_DARK_THEME, true),
+            isPureBlack = prefs.getBoolean(KEY_IS_PURE_BLACK, false),
             selectedAccentIndex = prefs.getInt(KEY_SELECTED_ACCENT_INDEX, 0).coerceIn(0, 4),
             useMaterialYou = prefs.getBoolean(KEY_USE_MATERIAL_YOU, false),
             isHinglish = prefs.getBoolean(KEY_IS_HINGLISH, true),
             isFastTestMode = prefs.getBoolean(KEY_IS_FAST_TEST_MODE, false),
+            enableBreathingIntro = prefs.getBoolean(KEY_ENABLE_BREATHING_INTRO, true),
             quickChips = quickChips,
+            pendingSharedTasks = loadPendingSharedTasks(todayString),
+            habitChain = decodeChips(prefs.getString(KEY_HABIT_CHAIN, null)),
+            taskCreatedAt = decodeLongMap(prefs.getString(KEY_TASK_CREATED_AT, null)),
             lastTaskName = prefs.getString(KEY_LAST_TASK_NAME, "") ?: "",
             taskBookmarks = decodeBookmarks(prefs.getString(KEY_TASK_BOOKMARKS, null)),
             plannedTask = plannedTask,
-            weeklyHistory = decodeWeeklyHistory(prefs.getString(KEY_WEEKLY_HISTORY, null)),
+            weeklyHistory = weeklyHistory,
             taskLogsByDate = taskLogsByDate,
             timerEndTimestamp = prefs.getLong(KEY_TIMER_END_TIMESTAMP, 0L),
             timerTotalSeconds = prefs.getInt(KEY_TIMER_TOTAL_SECONDS, 5 * 60),
@@ -169,6 +192,10 @@ class AppPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_IS_DARK_THEME, isDark).apply()
     }
 
+    fun savePureBlack(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_IS_PURE_BLACK, enabled).apply()
+    }
+
     fun saveAccentIndex(index: Int) {
         prefs.edit().putInt(KEY_SELECTED_ACCENT_INDEX, index.coerceIn(0, 4)).apply()
     }
@@ -185,10 +212,44 @@ class AppPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_IS_FAST_TEST_MODE, enabled).apply()
     }
 
+    fun saveEnableBreathingIntro(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_BREATHING_INTRO, enabled).apply()
+    }
+
+    fun savePendingSharedTasks(tasks: List<String>) {
+        val array = JSONArray()
+        tasks.forEach { array.put(it) }
+        prefs.edit()
+            .putString(KEY_PENDING_SHARED_DATE, LocalDate.now().toString())
+            .putString(KEY_PENDING_SHARED_TASKS, array.toString())
+            .apply()
+    }
+
+    private fun loadPendingSharedTasks(todayString: String): List<String> {
+        val savedDate = prefs.getString(KEY_PENDING_SHARED_DATE, null)
+        return if (savedDate == todayString) {
+            decodeChips(prefs.getString(KEY_PENDING_SHARED_TASKS, null))
+        } else {
+            emptyList()
+        }
+    }
+
     fun saveQuickChips(chips: List<String>) {
         val array = JSONArray()
         chips.forEach { array.put(it) }
         prefs.edit().putString(KEY_QUICK_CHIPS, array.toString()).apply()
+    }
+
+    fun saveHabitChain(chain: List<String>) {
+        val array = JSONArray()
+        chain.take(3).forEach { array.put(it) }
+        prefs.edit().putString(KEY_HABIT_CHAIN, array.toString()).apply()
+    }
+
+    fun saveTaskCreatedAt(map: Map<String, Long>) {
+        val root = JSONObject()
+        map.forEach { (key, ts) -> root.put(key, ts) }
+        prefs.edit().putString(KEY_TASK_CREATED_AT, root.toString()).apply()
     }
 
     fun saveLastTaskName(taskName: String) {
@@ -245,6 +306,8 @@ class AppPreferences(context: Context) {
         streakCount: Int,
         bestStreak: Int,
         streakFreezes: Int,
+        totalLifetimeSeconds: Long,
+        totalUrgesResisted: Int,
         lastStreakDate: String?,
         weeklyHistory: Map<String, DailyRecord>,
         taskLogsByDate: Map<String, List<CompletedTask>>
@@ -255,10 +318,103 @@ class AppPreferences(context: Context) {
             .putInt(KEY_STREAK_COUNT, streakCount)
             .putInt(KEY_BEST_STREAK, bestStreak)
             .putInt(KEY_STREAK_FREEZES, streakFreezes.coerceIn(0, MAX_STREAK_FREEZES))
+            .putLong(KEY_TOTAL_LIFETIME_SECONDS, totalLifetimeSeconds)
+            .putInt(KEY_TOTAL_URGES_RESISTED, totalUrgesResisted)
             .putString(KEY_LAST_STREAK_DATE, lastStreakDate)
             .putString(KEY_WEEKLY_HISTORY, encodeWeeklyHistory(prunedHistory))
             .putString(KEY_TASK_LOGS_BY_DATE, encodeTaskLogsMap(prunedLogs))
             .apply()
+    }
+
+    fun exportAllDataJson(): String {
+        val snapshot = load()
+        val root = JSONObject()
+            .put("streakCount", snapshot.streakCount)
+            .put("bestStreak", snapshot.bestStreak)
+            .put("streakFreezes", snapshot.streakFreezes)
+            .put("totalLifetimeSeconds", snapshot.totalLifetimeSeconds)
+            .put("totalUrgesResisted", snapshot.totalUrgesResisted)
+            .put("lastStreakDate", snapshot.lastStreakDate ?: JSONObject.NULL)
+            .put("isDarkTheme", snapshot.isDarkTheme)
+            .put("isPureBlack", snapshot.isPureBlack)
+            .put("selectedAccentIndex", snapshot.selectedAccentIndex)
+            .put("useMaterialYou", snapshot.useMaterialYou)
+            .put("isHinglish", snapshot.isHinglish)
+            .put("enableBreathingIntro", snapshot.enableBreathingIntro)
+            .put("lastTaskName", snapshot.lastTaskName)
+            .put("quickChips", JSONArray(snapshot.quickChips))
+            .put("habitChain", JSONArray(snapshot.habitChain))
+            .put("pendingSharedTasks", JSONArray(snapshot.pendingSharedTasks))
+            .put("taskBookmarks", JSONObject(snapshot.taskBookmarks))
+            .put("taskCreatedAt", JSONObject().apply {
+                snapshot.taskCreatedAt.forEach { (k, v) -> put(k, v) }
+            })
+            .put("weeklyHistory", JSONObject(encodeWeeklyHistory(snapshot.weeklyHistory)))
+            .put("taskLogsByDate", JSONObject(encodeTaskLogsMap(snapshot.taskLogsByDate)))
+
+        snapshot.plannedTask?.let { planned ->
+            root.put(
+                "plannedTask",
+                JSONObject()
+                    .put("taskName", planned.taskName)
+                    .put("targetDate", planned.targetDate)
+                    .put("hour", planned.hour)
+                    .put("minute", planned.minute)
+            )
+        }
+
+        return root.toString()
+    }
+
+    fun importAllDataJson(dataJson: String): AppStateSnapshot {
+        val root = JSONObject(dataJson)
+        val editor = prefs.edit()
+            .putInt(KEY_STREAK_COUNT, root.optInt("streakCount", 0))
+            .putInt(KEY_BEST_STREAK, root.optInt("bestStreak", 0))
+            .putInt(KEY_STREAK_FREEZES, root.optInt("streakFreezes", 0).coerceIn(0, MAX_STREAK_FREEZES))
+            .putLong(KEY_TOTAL_LIFETIME_SECONDS, root.optLong("totalLifetimeSeconds", 0L))
+            .putInt(KEY_TOTAL_URGES_RESISTED, root.optInt("totalUrgesResisted", 0))
+            .putBoolean(KEY_IS_DARK_THEME, root.optBoolean("isDarkTheme", true))
+            .putBoolean(KEY_IS_PURE_BLACK, root.optBoolean("isPureBlack", false))
+            .putInt(KEY_SELECTED_ACCENT_INDEX, root.optInt("selectedAccentIndex", 0).coerceIn(0, 4))
+            .putBoolean(KEY_USE_MATERIAL_YOU, root.optBoolean("useMaterialYou", false))
+            .putBoolean(KEY_IS_HINGLISH, root.optBoolean("isHinglish", true))
+            .putBoolean(KEY_ENABLE_BREATHING_INTRO, root.optBoolean("enableBreathingIntro", true))
+            .putString(KEY_LAST_TASK_NAME, root.optString("lastTaskName", ""))
+
+        val lastDate = if (root.isNull("lastStreakDate")) null else root.optString("lastStreakDate", "")
+        if (!lastDate.isNullOrBlank()) {
+            editor.putString(KEY_LAST_STREAK_DATE, lastDate)
+        } else {
+            editor.remove(KEY_LAST_STREAK_DATE)
+        }
+
+        root.optJSONArray("quickChips")?.let { editor.putString(KEY_QUICK_CHIPS, it.toString()) }
+        root.optJSONArray("habitChain")?.let { editor.putString(KEY_HABIT_CHAIN, it.toString()) }
+        root.optJSONArray("pendingSharedTasks")?.let {
+            editor.putString(KEY_PENDING_SHARED_DATE, LocalDate.now().toString())
+            editor.putString(KEY_PENDING_SHARED_TASKS, it.toString())
+        }
+        root.optJSONObject("taskBookmarks")?.let { editor.putString(KEY_TASK_BOOKMARKS, it.toString()) }
+        root.optJSONObject("taskCreatedAt")?.let { editor.putString(KEY_TASK_CREATED_AT, it.toString()) }
+        root.optJSONObject("weeklyHistory")?.let { editor.putString(KEY_WEEKLY_HISTORY, it.toString()) }
+        root.optJSONObject("taskLogsByDate")?.let { editor.putString(KEY_TASK_LOGS_BY_DATE, it.toString()) }
+
+        val plannedObj = root.optJSONObject("plannedTask")
+        if (plannedObj != null) {
+            editor.putString(KEY_PLANNED_TASK_NAME, plannedObj.optString("taskName", ""))
+            editor.putString(KEY_PLANNED_TASK_DATE, plannedObj.optString("targetDate", ""))
+            editor.putInt(KEY_PLANNED_TASK_HOUR, plannedObj.optInt("hour", 10))
+            editor.putInt(KEY_PLANNED_TASK_MINUTE, plannedObj.optInt("minute", 0))
+        } else {
+            editor.remove(KEY_PLANNED_TASK_NAME)
+            editor.remove(KEY_PLANNED_TASK_DATE)
+            editor.remove(KEY_PLANNED_TASK_HOUR)
+            editor.remove(KEY_PLANNED_TASK_MINUTE)
+        }
+
+        editor.commit()
+        return load()
     }
 
     private fun <T> pruneMapToRecentDays(map: Map<String, T>, days: Long): Map<String, T> {
@@ -305,6 +461,7 @@ class AppPreferences(context: Context) {
                 .put("baseSeconds", task.baseSeconds)
                 .put("bonusSeconds", task.bonusSeconds)
                 .put("completedTime", task.completedTime)
+                .put("completedHour", task.completedHour)
             array.put(obj)
         }
         return array
@@ -349,7 +506,8 @@ class AppPreferences(context: Context) {
                         taskName = obj.optString("taskName", "Focus session"),
                         baseSeconds = obj.optInt("baseSeconds", 0),
                         bonusSeconds = obj.optInt("bonusSeconds", 0),
-                        completedTime = obj.optString("completedTime", "")
+                        completedTime = obj.optString("completedTime", ""),
+                        completedHour = obj.optInt("completedHour", -1)
                     )
                 )
             }
@@ -366,6 +524,21 @@ class AppPreferences(context: Context) {
             root.put(dateKey, entry)
         }
         return root.toString()
+    }
+
+    private fun decodeLongMap(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = root.optLong(key, 0L)
+                    if (value > 0L) put(key, value)
+                }
+            }
+        }.getOrDefault(emptyMap())
     }
 
     private fun decodeWeeklyHistory(raw: String?): Map<String, DailyRecord> {
@@ -395,13 +568,21 @@ class AppPreferences(context: Context) {
         const val KEY_STREAK_COUNT = "streak_count"
         const val KEY_BEST_STREAK = "best_streak"
         const val KEY_STREAK_FREEZES = "streak_freezes"
+        const val KEY_TOTAL_LIFETIME_SECONDS = "total_lifetime_seconds"
+        const val KEY_TOTAL_URGES_RESISTED = "total_urges_resisted"
         const val KEY_LAST_STREAK_DATE = "last_streak_date"
         const val KEY_IS_DARK_THEME = "is_dark_theme"
+        const val KEY_IS_PURE_BLACK = "is_pure_black"
         const val KEY_SELECTED_ACCENT_INDEX = "selected_accent_index"
         const val KEY_USE_MATERIAL_YOU = "use_material_you"
         const val KEY_IS_HINGLISH = "is_hinglish"
         const val KEY_IS_FAST_TEST_MODE = "is_fast_test_mode"
+        const val KEY_ENABLE_BREATHING_INTRO = "enable_breathing_intro"
+        const val KEY_PENDING_SHARED_DATE = "pending_shared_date"
+        const val KEY_PENDING_SHARED_TASKS = "pending_shared_tasks"
         const val KEY_QUICK_CHIPS = "quick_chips"
+        const val KEY_HABIT_CHAIN = "habit_chain"
+        const val KEY_TASK_CREATED_AT = "task_created_at"
         const val KEY_CUSTOM_CHIPS = "custom_chips"
         const val KEY_LAST_TASK_NAME = "last_task_name"
         const val KEY_TASK_BOOKMARKS = "task_bookmarks"
