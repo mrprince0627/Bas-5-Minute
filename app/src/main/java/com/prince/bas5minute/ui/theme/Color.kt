@@ -20,13 +20,13 @@ val EnergeticOrange = AccentPresets[0].color
 val ElectricLime = Color(0xFFC6FF00)
 val ElectricLimeOnLight = Color(0xFF5A7A00)
 
-// Dark Mode (AMOLED)
-val DarkBackground = Color(0xFF0D0D0D)
-val DarkCardSurface = Color(0xFF1A1A1A)
-val DarkChipSurface = Color(0xFF242424)
+// Dark Mode (Pure AMOLED Pitch Black + Elevated Dark Charcoal Cards)
+val DarkBackground = Color(0xFF000000)
+val DarkCardSurface = Color(0xFF141414)
+val DarkChipSurface = Color(0xFF1E1E1E)
 val DarkTextPrimary = Color(0xFFFFFFFF)
 val DarkTextSecondary = Color(0xFFA3A3A3)
-val DarkBorder = Color(0xFF2E2E2E)
+val DarkBorder = Color(0xFF282828)
 
 // Light Mode (Clean Off-White)
 val LightBackground = Color(0xFFF8F9FA)

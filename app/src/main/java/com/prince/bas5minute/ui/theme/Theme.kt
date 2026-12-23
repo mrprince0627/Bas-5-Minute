@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun Bas5MinuteTheme(
     darkTheme: Boolean = true,
-    pureBlack: Boolean = false,
     accentIndex: Int = 0,
     useMaterialYou: Boolean = false,
     content: @Composable () -> Unit
@@ -23,11 +22,6 @@ fun Bas5MinuteTheme(
     val selectedPrimary = AccentPresets[safeIndex].color
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val darkBg = if (pureBlack) Color.Black else DarkBackground
-    val darkSurface = if (pureBlack) Color.Black else DarkCardSurface
-    val darkSurfaceVariant = if (pureBlack) Color(0xFF141414) else DarkChipSurface
-    val darkOutline = if (pureBlack) Color(0xFF1F1F1F) else DarkBorder
-
     val colorScheme = if (useMaterialYou && dynamicSupported) {
         val dynamicScheme = if (darkTheme) {
             dynamicDarkColorScheme(context)
@@ -36,13 +30,13 @@ fun Bas5MinuteTheme(
         }
         if (darkTheme) {
             dynamicScheme.copy(
-                background = darkBg,
+                background = DarkBackground,
                 onBackground = DarkTextPrimary,
-                surface = darkSurface,
+                surface = DarkCardSurface,
                 onSurface = DarkTextPrimary,
-                surfaceVariant = darkSurfaceVariant,
+                surfaceVariant = DarkChipSurface,
                 onSurfaceVariant = DarkTextSecondary,
-                outline = darkOutline
+                outline = DarkBorder
             )
         } else {
             dynamicScheme.copy(
@@ -60,14 +54,14 @@ fun Bas5MinuteTheme(
             primary = selectedPrimary,
             onPrimary = Color.White,
             secondary = ElectricLime,
-            onSecondary = Color(0xFF0D0D0D),
-            background = darkBg,
+            onSecondary = Color(0xFF000000),
+            background = DarkBackground,
             onBackground = DarkTextPrimary,
-            surface = darkSurface,
+            surface = DarkCardSurface,
             onSurface = DarkTextPrimary,
-            surfaceVariant = darkSurfaceVariant,
+            surfaceVariant = DarkChipSurface,
             onSurfaceVariant = DarkTextSecondary,
-            outline = darkOutline
+            outline = DarkBorder
         )
     } else {
         lightColorScheme(

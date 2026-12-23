@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -60,20 +61,18 @@ import com.prince.bas5minute.helpers.BackupCryptoHelper
 import com.prince.bas5minute.helpers.BackupReadResult
 import com.prince.bas5minute.ui.theme.AccentPresets
 
-const val DEVELOPER_NAME = "Prince Saini"
+const val DEVELOPER_NAME = "BOT"
 const val APP_VERSION = "1.0.0"
 
 @Composable
 fun SettingsScreen(
     isDarkMode: Boolean,
-    isPureBlack: Boolean,
     selectedAccentIndex: Int,
     useMaterialYou: Boolean,
     isHinglish: Boolean,
     enableBreathingIntro: Boolean,
     isFastTestMode: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
-    onTogglePureBlack: (Boolean) -> Unit,
     onSelectAccentIndex: (Int) -> Unit,
     onToggleMaterialYou: (Boolean) -> Unit,
     onToggleLanguage: (Boolean) -> Unit,
@@ -81,6 +80,7 @@ fun SettingsScreen(
     onToggleFastTestMode: (Boolean) -> Unit,
     onExportBackupJson: () -> String,
     onRestoreBackupJson: (String) -> Unit,
+    onReplayAppTour: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -207,28 +207,13 @@ fun SettingsScreen(
                     SettingsToggleRow(
                         title = "Dark mode",
                         subtitle = if (isDarkMode) {
-                            if (isPureBlack) "Pure pitch black (#000000)" else "AMOLED dark (#0D0D0D)"
+                            "AMOLED pitch black (#000000)"
                         } else {
-                            "Light off-white (#F8F9FA)"
+                            "Clean light mode (#F8F9FA)"
                         },
                         checked = isDarkMode,
                         onCheckedChange = onToggleDarkMode
                     )
-
-                    if (isDarkMode) {
-                        HorizontalDivider(
-                            thickness = 1.dp,
-                            color = hairline,
-                            modifier = Modifier.padding(horizontal = 18.dp)
-                        )
-
-                        SettingsToggleRow(
-                            title = "Pure Pitch Black",
-                            subtitle = "AMOLED battery saver (#000000)",
-                            checked = isPureBlack,
-                            onCheckedChange = onTogglePureBlack
-                        )
-                    }
 
                     HorizontalDivider(
                         thickness = 1.dp,
@@ -268,6 +253,41 @@ fun SettingsScreen(
                         checked = isFastTestMode,
                         onCheckedChange = onToggleFastTestMode
                     )
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = hairline,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onReplayAppTour)
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Explore,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Replay App Tour",
+                                color = colors.onSurface,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Show the quick 4-step guide on Home",
+                                color = colors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
             }
         }

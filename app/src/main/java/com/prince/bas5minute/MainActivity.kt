@@ -33,6 +33,7 @@ import com.prince.bas5minute.reminder.TomorrowReminderScheduler
 import com.prince.bas5minute.ui.screens.BreathIntroScreen
 import com.prince.bas5minute.ui.screens.ChainTransitionScreen
 import com.prince.bas5minute.ui.screens.HomeScreen
+import com.prince.bas5minute.ui.screens.OnboardingScreen
 import com.prince.bas5minute.ui.screens.ProgressScreen
 import com.prince.bas5minute.ui.screens.SettingsScreen
 import com.prince.bas5minute.ui.screens.StreakScreen
@@ -93,7 +94,6 @@ class MainActivity : ComponentActivity() {
             val snapshot = remember { initialSnapshot }
 
             var isDarkMode by remember { mutableStateOf(snapshot.isDarkTheme) }
-            var isPureBlack by remember { mutableStateOf(snapshot.isPureBlack) }
             var selectedAccentIndex by remember { mutableIntStateOf(snapshot.selectedAccentIndex) }
             var useMaterialYou by remember { mutableStateOf(snapshot.useMaterialYou) }
 
@@ -111,7 +111,6 @@ class MainActivity : ComponentActivity() {
 
             Bas5MinuteTheme(
                 darkTheme = isDarkMode,
-                pureBlack = isPureBlack,
                 accentIndex = selectedAccentIndex,
                 useMaterialYou = useMaterialYou
             ) {
@@ -121,6 +120,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Bas5MinuteApp(
                         preferences = preferences,
+                        initialIsOnboardingCompleted = snapshot.isOnboardingCompleted,
+                        initialUserName = snapshot.userName,
                         initialIsHinglish = snapshot.isHinglish,
                         initialIsFastTestMode = snapshot.isFastTestMode,
                         initialEnableBreathingIntro = snapshot.enableBreathingIntro,
@@ -132,6 +133,7 @@ class MainActivity : ComponentActivity() {
                         initialTotalUrgesResisted = snapshot.totalUrgesResisted,
                         initialLastStreakDate = snapshot.lastStreakDate,
                         initialQuickChips = snapshot.quickChips,
+                        initialTaskUsageCounts = snapshot.taskUsageCounts,
                         initialPendingSharedTasks = snapshot.pendingSharedTasks,
                         initialHabitChain = snapshot.habitChain,
                         initialTaskCreatedAt = snapshot.taskCreatedAt,
@@ -148,16 +150,11 @@ class MainActivity : ComponentActivity() {
                         sharedTaskSignal = sharedTaskSignal,
                         incomingSharedTask = incomingSharedTask,
                         isDarkMode = isDarkMode,
-                        isPureBlack = isPureBlack,
                         selectedAccentIndex = selectedAccentIndex,
                         useMaterialYou = useMaterialYou,
                         onToggleDarkMode = { enabled ->
                             isDarkMode = enabled
                             preferences.saveDarkTheme(enabled)
-                        },
-                        onTogglePureBlack = { enabled ->
-                            isPureBlack = enabled
-                            preferences.savePureBlack(enabled)
                         },
                         onSelectAccentIndex = { index ->
                             selectedAccentIndex = index
@@ -204,6 +201,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Bas5MinuteApp(
     preferences: AppPreferences,
+    initialIsOnboardingCompleted: Boolean,
+    initialUserName: String,
     initialIsHinglish: Boolean,
     initialIsFastTestMode: Boolean,
     initialEnableBreathingIntro: Boolean,
@@ -215,6 +214,7 @@ private fun Bas5MinuteApp(
     initialTotalUrgesResisted: Int,
     initialLastStreakDate: String?,
     initialQuickChips: List<String>,
+    initialTaskUsageCounts: Map<String, Int>,
     initialPendingSharedTasks: List<String>,
     initialHabitChain: List<String>,
     initialTaskCreatedAt: Map<String, Long>,
@@ -231,11 +231,9 @@ private fun Bas5MinuteApp(
     sharedTaskSignal: Int,
     incomingSharedTask: String?,
     isDarkMode: Boolean,
-    isPureBlack: Boolean,
     selectedAccentIndex: Int,
     useMaterialYou: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
-    onTogglePureBlack: (Boolean) -> Unit,
     onSelectAccentIndex: (Int) -> Unit,
     onToggleMaterialYou: (Boolean) -> Unit
 ) {
@@ -248,9 +246,15 @@ private fun Bas5MinuteApp(
 
     var currentScreen by remember {
         mutableStateOf(
-            if (autoStartSignal > 0 || hasActivePersistedTimer) "TIMER" else "HOME"
+            when {
+                autoStartSignal > 0 || hasActivePersistedTimer -> "TIMER"
+                !initialIsOnboardingCompleted -> "ONBOARDING"
+                else -> "HOME"
+            }
         )
     }
+    var userName by remember { mutableStateOf(initialUserName) }
+    var showAppTour by remember { mutableStateOf(false) }
     var isHinglish by remember { mutableStateOf(initialIsHinglish) }
     var isFastTestMode by remember { mutableStateOf(initialIsFastTestMode) }
     var enableBreathingIntro by remember { mutableStateOf(initialEnableBreathingIntro) }
@@ -269,6 +273,7 @@ private fun Bas5MinuteApp(
     var lastHandledSharedSignal by remember { mutableIntStateOf(0) }
 
     var quickChips by remember { mutableStateOf(initialQuickChips) }
+    var taskUsageCounts by remember { mutableStateOf(initialTaskUsageCounts) }
     var pendingSharedTasks by remember { mutableStateOf(initialPendingSharedTasks) }
     var habitChain by remember { mutableStateOf(initialHabitChain) }
     var taskCreatedAt by remember { mutableStateOf(initialTaskCreatedAt) }
@@ -299,6 +304,18 @@ private fun Bas5MinuteApp(
     var lastBonusSeconds by remember { mutableIntStateOf(0) }
     var lastUrgesResisted by remember { mutableIntStateOf(0) }
 
+    val hasCompletedAnyTask = totalLifetimeSeconds > 0L ||
+        taskLogsByDate.values.any { it.isNotEmpty() }
+
+    val recordTaskUsage: (String) -> Unit = { rawTask ->
+        val key = rawTask.trim().lowercase()
+        if (key.isNotEmpty()) {
+            val updated = taskUsageCounts + (key to ((taskUsageCounts[key] ?: 0) + 1))
+            taskUsageCounts = updated
+            preferences.saveTaskUsageCounts(updated)
+        }
+    }
+
     // Handle Dynamic App Shortcut / Widget auto-start signals
     LaunchedEffect(autoStartSignal) {
         if (autoStartSignal > lastHandledAutoStart) {
@@ -309,6 +326,7 @@ private fun Bas5MinuteApp(
             taskName = autoStartTaskOverride?.takeIf { it.isNotBlank() }
                 ?: taskName.ifBlank { initialLastTaskName }
             preferences.saveLastTaskName(taskName)
+            recordTaskUsage(taskName)
             timerSessionId += 1
             currentScreen = "TIMER"
         }
@@ -368,6 +386,7 @@ private fun Bas5MinuteApp(
         activeChainIndex = 0
         taskName = targetTask
         preferences.saveLastTaskName(targetTask)
+        recordTaskUsage(targetTask)
         lastSessionDurationSeconds = activeSessionSeconds
         activeTimerEndTimestamp = 0L
         if (enableBreathingIntro) {
@@ -379,6 +398,20 @@ private fun Bas5MinuteApp(
     }
 
     when (currentScreen) {
+        "ONBOARDING" -> OnboardingScreen(
+            isHinglish = isHinglish,
+            onSelectLanguage = { enabled ->
+                isHinglish = enabled
+                preferences.saveHinglish(enabled)
+            },
+            onFinish = { enteredName ->
+                userName = enteredName
+                preferences.saveOnboardingCompleted(enteredName)
+                showAppTour = true
+                currentScreen = "HOME"
+            }
+        )
+
         "HOME" -> HomeScreen(
             taskName = taskName,
             streakDays = streakCount,
@@ -387,6 +420,7 @@ private fun Bas5MinuteApp(
             selectedDurationMinutes = selectedDurationMinutes,
             isFastTestMode = isFastTestMode,
             quickChips = quickChips,
+            taskUsageCounts = taskUsageCounts,
             pendingSharedTasks = pendingSharedTasks,
             habitChain = habitChain,
             staleTaskName = staleTaskName,
@@ -394,6 +428,10 @@ private fun Bas5MinuteApp(
             plannedTask = plannedTask,
             todayHistory = todayHistory,
             isHinglish = isHinglish,
+            userName = userName,
+            hasCompletedAnyTask = hasCompletedAnyTask,
+            showAppTour = showAppTour,
+            onFinishAppTour = { showAppTour = false },
             onTaskNameChange = { taskName = it },
             onDismissFreezeBanner = { streakSavedByFreeze = false },
             onKeepStaleTask = { staleLabel ->
@@ -423,6 +461,7 @@ private fun Bas5MinuteApp(
                     activeChainIndex = 0
                     taskName = steps.first()
                     preferences.saveLastTaskName(taskName)
+                    recordTaskUsage(taskName)
                     lastSessionDurationSeconds = activeSessionSeconds
                     activeTimerEndTimestamp = 0L
                     if (enableBreathingIntro) {
@@ -465,6 +504,12 @@ private fun Bas5MinuteApp(
                     }
                     val oldKey = oldLabel.trim().lowercase()
                     val newKey = newLabel.trim().lowercase()
+                    val existingUsage = taskUsageCounts[oldKey]
+                    if (existingUsage != null && oldKey != newKey) {
+                        val updatedUsage = (taskUsageCounts - oldKey) + (newKey to existingUsage)
+                        taskUsageCounts = updatedUsage
+                        preferences.saveTaskUsageCounts(updatedUsage)
+                    }
                     val existingNote = taskBookmarks[oldKey]
                     if (existingNote != null && oldKey != newKey) {
                         val updatedBookmarks = (taskBookmarks - oldKey) + (newKey to existingNote)
@@ -546,6 +591,7 @@ private fun Bas5MinuteApp(
                     activeChainIndex += 1
                     taskName = nextTask
                     preferences.saveLastTaskName(nextTask)
+                    recordTaskUsage(nextTask)
                     lastSessionDurationSeconds = activeSessionSeconds
                     activeTimerEndTimestamp = 0L
                     timerSessionId += 1
@@ -576,21 +622,19 @@ private fun Bas5MinuteApp(
             streakFreezes = streakFreezes,
             totalLifetimeSeconds = totalLifetimeSeconds,
             isDarkMode = isDarkMode,
-            isPureBlack = isPureBlack,
+            isPureBlack = isDarkMode,
             isHinglish = isHinglish,
             onBack = { currentScreen = "HOME" }
         )
 
         "SETTINGS" -> SettingsScreen(
             isDarkMode = isDarkMode,
-            isPureBlack = isPureBlack,
             selectedAccentIndex = selectedAccentIndex,
             useMaterialYou = useMaterialYou,
             isHinglish = isHinglish,
             enableBreathingIntro = enableBreathingIntro,
             isFastTestMode = isFastTestMode,
             onToggleDarkMode = onToggleDarkMode,
-            onTogglePureBlack = onTogglePureBlack,
             onSelectAccentIndex = onSelectAccentIndex,
             onToggleMaterialYou = onToggleMaterialYou,
             onToggleLanguage = { enabled ->
@@ -615,6 +659,7 @@ private fun Bas5MinuteApp(
                 totalUrgesResisted = restored.totalUrgesResisted
                 lastStreakDate = restored.lastStreakDate
                 quickChips = restored.quickChips
+                taskUsageCounts = restored.taskUsageCounts
                 pendingSharedTasks = restored.pendingSharedTasks
                 habitChain = restored.habitChain
                 taskBookmarks = restored.taskBookmarks
@@ -622,12 +667,16 @@ private fun Bas5MinuteApp(
                 plannedTask = restored.plannedTask
                 weeklyHistory = restored.weeklyHistory
                 taskLogsByDate = restored.taskLogsByDate
+                userName = restored.userName
                 isHinglish = restored.isHinglish
                 enableBreathingIntro = restored.enableBreathingIntro
                 onToggleDarkMode(restored.isDarkTheme)
-                onTogglePureBlack(restored.isPureBlack)
                 onSelectAccentIndex(restored.selectedAccentIndex)
                 onToggleMaterialYou(restored.useMaterialYou)
+            },
+            onReplayAppTour = {
+                showAppTour = true
+                currentScreen = "HOME"
             },
             onBack = { currentScreen = "HOME" }
         )
@@ -652,6 +701,7 @@ private fun Bas5MinuteApp(
                     val timeLabel = nowTime.format(TimeStampFormatter)
                     val savedTaskName = taskName.ifBlank { "Focus session" }
                     preferences.saveLastTaskName(taskName)
+                    recordTaskUsage(savedTaskName)
                     val completedItem = CompletedTask(
                         taskName = savedTaskName,
                         baseSeconds = lastSessionDurationSeconds,

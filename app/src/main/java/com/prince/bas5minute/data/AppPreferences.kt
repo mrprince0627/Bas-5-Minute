@@ -45,9 +45,13 @@ data class AppStateSnapshot(
     val selectedAccentIndex: Int,
     val useMaterialYou: Boolean,
     val isHinglish: Boolean,
+    val isOnboardingCompleted: Boolean,
+    val userName: String,
+    val hasSeenFirstGreeting: Boolean,
     val isFastTestMode: Boolean,
     val enableBreathingIntro: Boolean,
     val quickChips: List<String>,
+    val taskUsageCounts: Map<String, Int>,
     val pendingSharedTasks: List<String>,
     val habitChain: List<String>,
     val taskCreatedAt: Map<String, Long>,
@@ -124,9 +128,13 @@ class AppPreferences(context: Context) {
             selectedAccentIndex = prefs.getInt(KEY_SELECTED_ACCENT_INDEX, 0).coerceIn(0, 4),
             useMaterialYou = prefs.getBoolean(KEY_USE_MATERIAL_YOU, false),
             isHinglish = prefs.getBoolean(KEY_IS_HINGLISH, true),
+            isOnboardingCompleted = prefs.getBoolean(KEY_IS_ONBOARDING_COMPLETED, false),
+            userName = prefs.getString(KEY_USER_NAME, "") ?: "",
+            hasSeenFirstGreeting = prefs.getBoolean(KEY_HAS_SEEN_FIRST_GREETING, false),
             isFastTestMode = prefs.getBoolean(KEY_IS_FAST_TEST_MODE, false),
             enableBreathingIntro = prefs.getBoolean(KEY_ENABLE_BREATHING_INTRO, true),
             quickChips = quickChips,
+            taskUsageCounts = decodeIntMap(prefs.getString(KEY_TASK_USAGE_COUNTS, null)),
             pendingSharedTasks = loadPendingSharedTasks(todayString),
             habitChain = decodeChips(prefs.getString(KEY_HABIT_CHAIN, null)),
             taskCreatedAt = decodeLongMap(prefs.getString(KEY_TASK_CREATED_AT, null)),
@@ -208,6 +216,18 @@ class AppPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_IS_HINGLISH, isHinglish).apply()
     }
 
+    fun saveOnboardingCompleted(name: String) {
+        prefs.edit()
+            .putBoolean(KEY_IS_ONBOARDING_COMPLETED, true)
+            .putString(KEY_USER_NAME, name.trim())
+            .putBoolean(KEY_HAS_SEEN_FIRST_GREETING, true)
+            .apply()
+    }
+
+    fun saveUserName(name: String) {
+        prefs.edit().putString(KEY_USER_NAME, name.trim()).apply()
+    }
+
     fun saveFastTestMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_IS_FAST_TEST_MODE, enabled).apply()
     }
@@ -238,6 +258,14 @@ class AppPreferences(context: Context) {
         val array = JSONArray()
         chips.forEach { array.put(it) }
         prefs.edit().putString(KEY_QUICK_CHIPS, array.toString()).apply()
+    }
+
+    fun saveTaskUsageCounts(counts: Map<String, Int>) {
+        val root = JSONObject()
+        counts.forEach { (key, count) ->
+            if (count > 0) root.put(key, count)
+        }
+        prefs.edit().putString(KEY_TASK_USAGE_COUNTS, root.toString()).apply()
     }
 
     fun saveHabitChain(chain: List<String>) {
@@ -340,9 +368,14 @@ class AppPreferences(context: Context) {
             .put("selectedAccentIndex", snapshot.selectedAccentIndex)
             .put("useMaterialYou", snapshot.useMaterialYou)
             .put("isHinglish", snapshot.isHinglish)
+            .put("isOnboardingCompleted", snapshot.isOnboardingCompleted)
+            .put("userName", snapshot.userName)
             .put("enableBreathingIntro", snapshot.enableBreathingIntro)
             .put("lastTaskName", snapshot.lastTaskName)
             .put("quickChips", JSONArray(snapshot.quickChips))
+            .put("taskUsageCounts", JSONObject().apply {
+                snapshot.taskUsageCounts.forEach { (k, v) -> put(k, v) }
+            })
             .put("habitChain", JSONArray(snapshot.habitChain))
             .put("pendingSharedTasks", JSONArray(snapshot.pendingSharedTasks))
             .put("taskBookmarks", JSONObject(snapshot.taskBookmarks))
@@ -379,6 +412,8 @@ class AppPreferences(context: Context) {
             .putInt(KEY_SELECTED_ACCENT_INDEX, root.optInt("selectedAccentIndex", 0).coerceIn(0, 4))
             .putBoolean(KEY_USE_MATERIAL_YOU, root.optBoolean("useMaterialYou", false))
             .putBoolean(KEY_IS_HINGLISH, root.optBoolean("isHinglish", true))
+            .putBoolean(KEY_IS_ONBOARDING_COMPLETED, root.optBoolean("isOnboardingCompleted", true))
+            .putString(KEY_USER_NAME, root.optString("userName", ""))
             .putBoolean(KEY_ENABLE_BREATHING_INTRO, root.optBoolean("enableBreathingIntro", true))
             .putString(KEY_LAST_TASK_NAME, root.optString("lastTaskName", ""))
 
@@ -390,6 +425,7 @@ class AppPreferences(context: Context) {
         }
 
         root.optJSONArray("quickChips")?.let { editor.putString(KEY_QUICK_CHIPS, it.toString()) }
+        root.optJSONObject("taskUsageCounts")?.let { editor.putString(KEY_TASK_USAGE_COUNTS, it.toString()) }
         root.optJSONArray("habitChain")?.let { editor.putString(KEY_HABIT_CHAIN, it.toString()) }
         root.optJSONArray("pendingSharedTasks")?.let {
             editor.putString(KEY_PENDING_SHARED_DATE, LocalDate.now().toString())
@@ -526,6 +562,21 @@ class AppPreferences(context: Context) {
         return root.toString()
     }
 
+    private fun decodeIntMap(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = root.optInt(key, 0)
+                    if (value > 0) put(key, value)
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
     private fun decodeLongMap(raw: String?): Map<String, Long> {
         if (raw.isNullOrBlank()) return emptyMap()
         return runCatching {
@@ -576,11 +627,15 @@ class AppPreferences(context: Context) {
         const val KEY_SELECTED_ACCENT_INDEX = "selected_accent_index"
         const val KEY_USE_MATERIAL_YOU = "use_material_you"
         const val KEY_IS_HINGLISH = "is_hinglish"
+        const val KEY_IS_ONBOARDING_COMPLETED = "is_onboarding_completed"
+        const val KEY_USER_NAME = "user_name"
+        const val KEY_HAS_SEEN_FIRST_GREETING = "has_seen_first_greeting"
         const val KEY_IS_FAST_TEST_MODE = "is_fast_test_mode"
         const val KEY_ENABLE_BREATHING_INTRO = "enable_breathing_intro"
         const val KEY_PENDING_SHARED_DATE = "pending_shared_date"
         const val KEY_PENDING_SHARED_TASKS = "pending_shared_tasks"
         const val KEY_QUICK_CHIPS = "quick_chips"
+        const val KEY_TASK_USAGE_COUNTS = "task_usage_counts"
         const val KEY_HABIT_CHAIN = "habit_chain"
         const val KEY_TASK_CREATED_AT = "task_created_at"
         const val KEY_CUSTOM_CHIPS = "custom_chips"
