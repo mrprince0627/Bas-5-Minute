@@ -11,9 +11,9 @@
 
 | Home & 5-Min Timer | Streaks & History | Themes & Customization | Home Screen Widget |
 | :---: | :---: | :---: | :---: |
-| <img src="screenshots/home.png" width="200" alt="Home Screen"/> | <img src="screenshots/history.png" width="200" alt="History Screen"/> | <img src="screenshots/themes.png" width="200" alt="Themes Screen"/> | <img src="screenshots/widget.png" width="200" alt="Home Widget"/> |
+| <img src="screenshots/home.jpeg" width="200" alt="Home Screen"/> | <img src="screenshots/timer.jpeg" width="200" alt="Timer Screen"/> | <img src="screenshots/progress.jpeg" width="200" alt="Progress Screen "/> | <img src="screenshots/streak.jpeg" width="200" alt="Streak Screen "/> | <img src="screenshots/Setting.jpeg" width="200" alt="Swtting Screen "/>|
 
-*(Note: Place your screenshots inside a `screenshots/` folder in the root directory with the filenames above.)*
+
 
 ---
 
