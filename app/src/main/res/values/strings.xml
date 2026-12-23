@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Bas 5 Minute</string>
+    <string name="widget_quick_start_duration">5m</string>
+    <string name="widget_quick_start_action">Start 5-minute timer</string>
+    <string name="widget_quick_start_description">Start a 5-minute focus timer in one tap</string>
+</resources>
