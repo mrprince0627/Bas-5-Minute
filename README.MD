@@ -8,14 +8,14 @@ Bas 5 Minute is an ultra-lightweight, fast, and 100% offline first Android produ
 ## 📱 App Screenshots
 
 <p align="center">
-  <img src="screenshots/welcome%20screen.jpg.jpeg" width="200" height="400" alt="Welcome Screen" />
-  <img src="screenshots/home%20screen.jpg.jpeg" width="200" height="400" alt="Home Screen" />
-  <img src="screenshots/Focus%20timer.jpg.jpeg" width="200"  height="400" alt="Focus Timer" />
+  <img src="Screenshots/welcome%20screen.jpg.jpeg" width="200" height="400" alt="Welcome Screen" />
+  <img src="Screenshots/home%20screen.jpg.jpeg" width="200" height="400" alt="Home Screen" />
+  <img src="Screenshots/Focus%20timer.jpg.jpeg" width="200"  height="400" alt="Focus Timer" />
 </p>
 <p align="center">
-  <img src="screenshots/streak%20screen.jpg.jpeg" width="200" height="400" alt="Streak Screen" />
-  <img src="screenshots/progress%20bar.jpg.jpeg" width="200" height="400" alt="Progress Screen" />
-  <img src="screenshots/settings.jpg.jpeg" width="200"   height="400" alt="Settings Screen" />
+  <img src="Screenshots/streak%20screen.jpg.jpeg" width="200" height="400" alt="Streak Screen" />
+  <img src="Screenshots/progress%20bar.jpg.jpeg" width="200" height="400" alt="Progress Screen" />
+  <img src="Screenshots/settings.jpg.jpeg" width="200"   height="400" alt="Settings Screen" />
 </p>
 ✨ Complete Feature List
 
