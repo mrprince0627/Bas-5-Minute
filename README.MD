@@ -1,74 +1,78 @@
-# ⏱️ Bas 5 Minute
+⏱️ Bas 5 Minute
 
-> **Beat procrastination using the 5-Minute Rule.**  
-> Commit to doing any task for just 5 minutes—getting started is the hardest part!
 
-**Bas 5 Minute** is an ultra-lightweight, fast, and 100% offline-first Android productivity app built to help you overcome mental resistance, build daily habits, and maintain consistent streaks without bloat or distractions.
-
----
+Beat procrastination in 300 seconds.
+Commit to doing any task for just 5 minutes getting started is the hardest part!
+Bas 5 Minute is an ultra-lightweight, fast, and 100% offline first Android productivity app built around the 5-minute rule. Featuring an AMOLED Pitch Black & Energetic Orange minimal UI, smart habit chains, focus insights, and encrypted offline backups with zero ads and zero tracking.
 
 ## 📱 App Screenshots
 
-| Home & 5-Min Timer | Streaks & History | Themes & Customization | Home Screen Widget |
+<p align="center">
+  <img src="screenshots/welcome%20screen.jpg.jpeg" width="200" height="400" alt="Welcome Screen" />
+  <img src="screenshots/home%20screen.jpg.jpeg" width="200" height="400" alt="Home Screen" />
+  <img src="screenshots/Focus%20timer.jpg.jpeg" width="200"  height="400" alt="Focus Timer" />
+</p>
+<p align="center">
+  <img src="screenshots/streak%20screen.jpg.jpeg" width="200" height="400" alt="Streak Screen" />
+  <img src="screenshots/progress%20bar.jpg.jpeg" width="200" height="400" alt="Progress Screen" />
+  <img src="screenshots/settings.jpg.jpeg" width="200"   height="400" alt="Settings Screen" />
+</p>
+✨ Complete Feature List
 
-| <img src="screenshots/home.jpeg" width="200" alt="Home Screen"/> | <img src="screenshots/progress.jpeg" width="200" alt="Progress Screen"/> | <img src="screenshots/timer.jpeg" width="200" alt="Timer Screen"/> | <img src="screenshots/streak.jpeg" width="200" alt="Streak Screen"/> | <img src ="screenshots/setting.jpeg" width="200" alt ="Setting"> |
 
+⏱️ Distraction-Free Focus & Smart Habits
 
+• Instant Focus Timer: Choose quick presets (2 min, 5 min, 10 min) or adjust custom minutes with a tactile circular dial.
+• Auto-Silence (DND) Toggle: Automatically switches your phone to Priority/Do Not Disturb mode during focus sessions and restores normal mode when finished.
+• Pre-Session 5-Second Breath: Optional calming 5-second breathing circle before starting a session to beat anxiety and lock in focus.
+• Urge Resisted Counter (+1 Urge Resisted): Tap whenever you resist the urge to check social media during work—see your self-control score on the completion screen.
+• Habit-Stacking Chains ("Iske Baad Yeh"): Link 2–3 tasks back-to-back with an automatic 10-second transition break between tasks.
+• Smart Frequency Auto-Sorting: Your most frequently performed tasks automatically move to the front for one-tap access.
+• Task Decay Cleanup: Gently reminds you to review or clean up tasks left untouched for 3+ days.
 
----
+🔥 Streaks, Insights & Milestone Ranks
 
-## ✨ Complete Feature List
+• Daily Streak Counter: Tracks consecutive active days to build unstoppable momentum.
+• Golden Hour Peak Insight: Automatically detects your most productive time of day (e.g., Peak Focus Time: 8 PM – 10 PM).
+• Flow Ratio Meter: Visualizes how much of your focus came from initial 5-minute starts vs. extra Flow Mode bonus time.
+• Weekly Sunday Wrap-Up: Automatic weekly summary card showing total hours and minutes conquered.
+• Developer-Style Milestone Ranks: Unlock clean, zero-cringe titles as your lifetime hours grow (Starter, Consistent, Deep Worker, Unstoppable).
 
-### ⏱️ Focus Timer & Task Management
-* **Instant 5-Minute Timer:** Start a clean, distraction-free 5-minute countdown with a single tap.
-* **Custom Micro-Tasks:** Add, edit, and organize your quick daily tasks effortlessly.
-* **Live Notification Timer:** Track and control your running timer directly from the Android notification shade while using other apps.
-* **Smart Daily Reminders:** Customizable daily reminder notifications with motivating prompts to keep you on track.
+🎨 Minimalist Design, Onboarding & Personalization
 
-### 🔥 Streaks, History & Data Backup
-* **Automatic Streak Counter:** Tracks your consecutive active days to build lasting momentum.
-* **Activity & Task History:** Review your completed 5-minute sessions and daily progress logs.
-* **Local JSON Backup & Restore:** Export all your tasks, streaks, and app preferences into a `.json` file and restore them anytime—no cloud, no login, complete privacy.
+• AMOLED Pitch Black & Energetic Orange UI: Pure #000000 battery-saving dark mode paired with vibrant Energetic Orange (#FF6B00) accents, plus 5 custom themes and Material You dynamic color support.
+• 3-Page Welcome & Interactive App Tour: Personalize your name and language on first launch with a guided 4-step walkthrough.
+• Dynamic Seasonal & Motivational Quotes: Fresh rotating quotes on every app launch, including weather-themed prompts tailored to every month of the year.
+• Bilingual Support (English & Hinglish): Switch seamlessly between English and Hinglish anytime in Settings.
+• Clean Shareable Progress Card: Generate sleek dark/light PNG summary cards of your streak and focus time to share on WhatsApp Status or Instagram Stories.
 
-### 🎨 Modern Design & Personalization
-* **Material You (Dynamic Color):** Automatically adapts the app's UI colors to match your Android 12+ system wallpaper.
-* **5 Curated Color Themes:** Switch between 5 built-in custom color palettes directly from Settings.
-* **Dark, Light & System Themes:** Full support for AMOLED-friendly Dark Mode and crisp Light Mode.
-* **Bilingual Support (English & Hinglish):** Toggle smoothly between **English** and **Hinglish** inside the app settings.
-* **Home Screen Widget:** Clean, responsive, fixed-layout home screen widget to view your current streak and launch a timer instantly.
+⚡ System Integrations & 100% Offline Privacy
 
-### ⚡ Performance & User Experience
-* **Lightweight & Fast:** Optimized for instant launch, minimal battery drain, and low memory usage.
-* **100% Offline & Private:** Works completely without internet access; your data never leaves your device.
-* **Intuitive Navigation:** Smooth screen transitions, proper back-button handling, and a dedicated **About** screen with app details.
+• Home Screen Widget: Clean, fixed-layout widget to check your streak and start a session directly from your home screen.
+• App Shortcuts & Share-Sheet Receiver: Long-press the app icon to launch Padhai, Coding, or Quick Focus directly, or share links from Chrome/YouTube straight into your task list.
+• Live Notification Bar Timer: Monitor and control active sessions directly from the notification shade.
+• Offline Encrypted JSON Backup & Restore: Export and restore all your streaks, tasks, chains, and settings locally with optional AES encryption—no cloud or account needed.
 
----
+📥 Download & Install APK
 
-## 📥 Download & Install APK
+1. Go to the Releases page of this repository.
+2. Download the latest Bas-5-Minute-v1.1.0.apk file under Assets.
+3. Tap the downloaded APK on your Android phone (allow "Install from Unknown Sources" if prompted).
+4. Open Bas 5 Minute, set your name, and start your first 5-minute session!
+Note: Since this app is distributed directly via GitHub and not the Google Play Store, Android may run a standard security scan or show an "Unknown source" prompt during installation. Simply tap Install anyway to proceed.
 
-1. Open the **[Releases](../../releases)** page of this repository.
-2. Download the latest **`Bas-5-Minute-v1.0.apk`** file under *Assets*.
-3. Tap the downloaded APK on your Android phone (enable **"Install from Unknown Sources"** if asked).
-4. Open **Bas 5 Minute** and complete your first 5-minute task!
+🛠️ Built With
 
----
+• Platform: Android (Native)
+• Language: Kotlin
+• UI Framework: Jetpack Compose / Material Design 3
+• Storage & Security: Local SharedPreferences, Canvas PNG Generator & AES Encrypted JSON Serialization
+• System APIs: NotificationManager (DND), ShortcutManager, AppWidgetProvider & Alarm/Work Manager
 
-## 🛠️ Built With
+🤝 Contributing & Feedback
 
-* **Platform:** Android (Native)
-* **Language:** Kotlin / Java
-* **Design System:** Material Design 3 (Material You)
-* **Storage & Serialization:** Local Storage & JSON Export/Import
-* **Background Tasks:** Android Notification Service & Alarm/Work Manager
+Have an idea, suggestion, or found a bug? Feel free to open an Issue or submit a Pull Request!
 
----
+📄 License
 
-## 🤝 Contributing & Feedback
-
-Have an idea or found a bug? Feel free to open an [Issue](../../issues) or submit a Pull Request!
-
----
-
-## 📄 License
-
-Distributed under the **MIT License**. See `LICENSE` for more information.
+Distributed under the MIT License. See LICENSE for more information.
