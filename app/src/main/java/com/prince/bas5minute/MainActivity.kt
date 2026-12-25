@@ -7,8 +7,10 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,6 +21,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,9 +30,12 @@ import com.prince.bas5minute.data.CompletedTask
 import com.prince.bas5minute.data.DailyRecord
 import com.prince.bas5minute.data.MAX_STREAK_FREEZES
 import com.prince.bas5minute.data.PlannedTask
+import com.prince.bas5minute.helpers.DndHelper
 import com.prince.bas5minute.helpers.ShareIntentHelper
 import com.prince.bas5minute.helpers.ShortcutsHelper
 import com.prince.bas5minute.reminder.TomorrowReminderScheduler
+import com.prince.bas5minute.ui.components.UpdateDialog
+import com.prince.bas5minute.ui.components.UpdateDialogState
 import com.prince.bas5minute.ui.screens.BreathIntroScreen
 import com.prince.bas5minute.ui.screens.ChainTransitionScreen
 import com.prince.bas5minute.ui.screens.HomeScreen
@@ -40,7 +46,13 @@ import com.prince.bas5minute.ui.screens.StreakScreen
 import com.prince.bas5minute.ui.screens.TimerScreen
 import com.prince.bas5minute.ui.screens.VictoryScreen
 import com.prince.bas5minute.ui.theme.Bas5MinuteTheme
+import com.prince.bas5minute.updater.AppUpdateManager
+import com.prince.bas5minute.updater.ReleaseInfo
+import com.prince.bas5minute.updater.UpdateCheckResult
 import com.prince.bas5minute.widget.EXTRA_AUTO_START_5M
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -125,6 +137,7 @@ class MainActivity : ComponentActivity() {
                         initialIsHinglish = snapshot.isHinglish,
                         initialIsFastTestMode = snapshot.isFastTestMode,
                         initialEnableBreathingIntro = snapshot.enableBreathingIntro,
+                        initialAutoDndEnabled = snapshot.autoDndEnabled,
                         initialStreakCount = snapshot.streakCount,
                         initialBestStreak = snapshot.bestStreak,
                         initialStreakFreezes = snapshot.streakFreezes,
@@ -206,6 +219,7 @@ private fun Bas5MinuteApp(
     initialIsHinglish: Boolean,
     initialIsFastTestMode: Boolean,
     initialEnableBreathingIntro: Boolean,
+    initialAutoDndEnabled: Boolean,
     initialStreakCount: Int,
     initialBestStreak: Int,
     initialStreakFreezes: Int,
@@ -238,6 +252,106 @@ private fun Bas5MinuteApp(
     onToggleMaterialYou: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var updateDialogState by remember { mutableStateOf<UpdateDialogState>(UpdateDialogState.Available) }
+    var isCheckingForUpdate by remember { mutableStateOf(false) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var pendingInstallApk by remember { mutableStateOf<File?>(null) }
+
+    val launchApkInstaller: (File) -> Unit = { apkFile ->
+        runCatching {
+            val installIntent = AppUpdateManager.buildInstallApkIntent(context, apkFile)
+            context.startActivity(installIntent)
+        }.onFailure {
+            Toast.makeText(context, "Could not launch installer", Toast.LENGTH_SHORT).show()
+            updateDialogState = UpdateDialogState.Error("Could not launch package installer.")
+        }
+    }
+
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val apkFile = pendingInstallApk
+        if (apkFile != null && apkFile.exists() && AppUpdateManager.canInstallPackages(context)) {
+            pendingInstallApk = null
+            updateDialogState = UpdateDialogState.ReadyToInstall(apkFile)
+            launchApkInstaller(apkFile)
+        }
+    }
+
+    val triggerInstallOrRequestPermission: (File) -> Unit = { apkFile ->
+        if (AppUpdateManager.canInstallPackages(context)) {
+            updateDialogState = UpdateDialogState.ReadyToInstall(apkFile)
+            launchApkInstaller(apkFile)
+        } else {
+            pendingInstallApk = apkFile
+            updateDialogState = UpdateDialogState.NeedsInstallPermission(apkFile)
+        }
+    }
+
+    val startApkDownload: (ReleaseInfo) -> Unit = { release ->
+        downloadJob?.cancel()
+        updateDialogState = UpdateDialogState.Downloading(0L, release.apkSizeBytes, 0)
+        downloadJob = coroutineScope.launch {
+            val result = AppUpdateManager.downloadApk(
+                context = context,
+                release = release,
+                onProgress = { downloaded, total, percent ->
+                    updateDialogState = UpdateDialogState.Downloading(
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        percent = percent
+                    )
+                }
+            )
+            result.onSuccess { apkFile ->
+                triggerInstallOrRequestPermission(apkFile)
+            }.onFailure { err ->
+                updateDialogState = UpdateDialogState.Error(
+                    err.message?.takeIf { it.isNotBlank() } ?: "Download failed. Please try again."
+                )
+            }
+        }
+    }
+
+    val performUpdateCheck: (Boolean) -> Unit = { isManual ->
+        if (!isCheckingForUpdate) {
+            isCheckingForUpdate = true
+            coroutineScope.launch {
+                val result = AppUpdateManager.checkForUpdate(BuildConfig.VERSION_NAME)
+                isCheckingForUpdate = false
+                when (result) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        availableRelease = result.release
+                        updateDialogState = UpdateDialogState.Available
+                        showUpdateDialog = true
+                    }
+                    UpdateCheckResult.UpToDate -> {
+                        if (isManual) {
+                            Toast.makeText(
+                                context,
+                                "You're on the latest version (v${AppUpdateManager.normalizeVersion(BuildConfig.VERSION_NAME)})",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    is UpdateCheckResult.Error -> {
+                        if (isManual) {
+                            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Silent background update check on app launch (never blocks or crashes offline)
+    LaunchedEffect(Unit) {
+        performUpdateCheck(false)
+    }
 
     val hasActivePersistedTimer = initialTimerEndTimestamp > System.currentTimeMillis()
     var activeTimerEndTimestamp by remember {
@@ -258,6 +372,7 @@ private fun Bas5MinuteApp(
     var isHinglish by remember { mutableStateOf(initialIsHinglish) }
     var isFastTestMode by remember { mutableStateOf(initialIsFastTestMode) }
     var enableBreathingIntro by remember { mutableStateOf(initialEnableBreathingIntro) }
+    var autoDndEnabled by remember { mutableStateOf(initialAutoDndEnabled) }
     var selectedDurationMinutes by remember { mutableIntStateOf(DEFAULT_DURATION_MINUTES) }
     var taskName by remember {
         mutableStateOf(
@@ -633,6 +748,7 @@ private fun Bas5MinuteApp(
             useMaterialYou = useMaterialYou,
             isHinglish = isHinglish,
             enableBreathingIntro = enableBreathingIntro,
+            autoDndEnabled = autoDndEnabled,
             isFastTestMode = isFastTestMode,
             onToggleDarkMode = onToggleDarkMode,
             onSelectAccentIndex = onSelectAccentIndex,
@@ -644,6 +760,13 @@ private fun Bas5MinuteApp(
             onToggleBreathingIntro = { enabled ->
                 enableBreathingIntro = enabled
                 preferences.saveEnableBreathingIntro(enabled)
+            },
+            onToggleAutoDnd = { enabled ->
+                autoDndEnabled = enabled
+                preferences.saveAutoDndEnabled(enabled)
+                if (!enabled) {
+                    DndHelper.restoreDnd(context, preferences)
+                }
             },
             onToggleFastTestMode = { enabled ->
                 isFastTestMode = enabled
@@ -670,6 +793,10 @@ private fun Bas5MinuteApp(
                 userName = restored.userName
                 isHinglish = restored.isHinglish
                 enableBreathingIntro = restored.enableBreathingIntro
+                autoDndEnabled = restored.autoDndEnabled
+                if (!restored.autoDndEnabled) {
+                    DndHelper.restoreDnd(context, preferences)
+                }
                 onToggleDarkMode(restored.isDarkTheme)
                 onSelectAccentIndex(restored.selectedAccentIndex)
                 onToggleMaterialYou(restored.useMaterialYou)
@@ -678,6 +805,8 @@ private fun Bas5MinuteApp(
                 showAppTour = true
                 currentScreen = "HOME"
             },
+            isCheckingForUpdate = isCheckingForUpdate,
+            onCheckForUpdates = { performUpdateCheck(true) },
             onBack = { currentScreen = "HOME" }
         )
 
@@ -801,5 +930,30 @@ private fun Bas5MinuteApp(
                 }
             )
         }
+    }
+
+    val releaseToDisplay = availableRelease
+    val canShowDialogHere = currentScreen !in setOf("ONBOARDING", "TIMER", "BREATH", "CHAIN_TRANSITION")
+    if (showUpdateDialog && releaseToDisplay != null && canShowDialogHere) {
+        UpdateDialog(
+            release = releaseToDisplay,
+            currentVersion = BuildConfig.VERSION_NAME,
+            state = updateDialogState,
+            onUpdateNow = { startApkDownload(releaseToDisplay) },
+            onInstallClick = { apkFile -> triggerInstallOrRequestPermission(apkFile) },
+            onGrantPermissionClick = { apkFile ->
+                pendingInstallApk = apkFile
+                runCatching {
+                    unknownSourcesLauncher.launch(AppUpdateManager.buildInstallPermissionIntent(context))
+                }.onFailure {
+                    Toast.makeText(context, "Could not open install permission settings", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = {
+                downloadJob?.cancel()
+                downloadJob = null
+                showUpdateDialog = false
+            }
+        )
     }
 }

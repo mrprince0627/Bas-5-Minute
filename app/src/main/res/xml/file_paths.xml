@@ -3,4 +3,10 @@
     <cache-path
         name="shared_cards"
         path="shared_cards/" />
+    <external-cache-path
+        name="apk_updates"
+        path="updates/" />
+    <cache-path
+        name="apk_updates_internal"
+        path="updates/" />
 </paths>

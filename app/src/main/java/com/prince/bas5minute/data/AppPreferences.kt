@@ -50,6 +50,7 @@ data class AppStateSnapshot(
     val hasSeenFirstGreeting: Boolean,
     val isFastTestMode: Boolean,
     val enableBreathingIntro: Boolean,
+    val autoDndEnabled: Boolean,
     val quickChips: List<String>,
     val taskUsageCounts: Map<String, Int>,
     val pendingSharedTasks: List<String>,
@@ -133,6 +134,7 @@ class AppPreferences(context: Context) {
             hasSeenFirstGreeting = prefs.getBoolean(KEY_HAS_SEEN_FIRST_GREETING, false),
             isFastTestMode = prefs.getBoolean(KEY_IS_FAST_TEST_MODE, false),
             enableBreathingIntro = prefs.getBoolean(KEY_ENABLE_BREATHING_INTRO, true),
+            autoDndEnabled = prefs.getBoolean(KEY_AUTO_DND_ENABLED, false),
             quickChips = quickChips,
             taskUsageCounts = decodeIntMap(prefs.getString(KEY_TASK_USAGE_COUNTS, null)),
             pendingSharedTasks = loadPendingSharedTasks(todayString),
@@ -234,6 +236,49 @@ class AppPreferences(context: Context) {
 
     fun saveEnableBreathingIntro(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ENABLE_BREATHING_INTRO, enabled).apply()
+    }
+
+    fun isAutoDndEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_DND_ENABLED, false)
+
+    fun saveAutoDndEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_DND_ENABLED, enabled).apply()
+    }
+
+    fun isDndActivatedByApp(): Boolean = prefs.getBoolean(KEY_DND_ACTIVATED_BY_APP, false)
+
+    fun getPreviousInterruptionFilter(): Int =
+        prefs.getInt(KEY_DND_PREV_FILTER, android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
+
+    fun getPreviousPolicyCategories(): Int = prefs.getInt(KEY_DND_PREV_CATEGORIES, -1)
+
+    fun getPreviousPolicyCallSenders(): Int = prefs.getInt(KEY_DND_PREV_CALL_SENDERS, -1)
+
+    fun getPreviousPolicyMessageSenders(): Int = prefs.getInt(KEY_DND_PREV_MESSAGE_SENDERS, -1)
+
+    fun saveDndRestoreState(
+        activatedByApp: Boolean,
+        previousFilter: Int,
+        previousCategories: Int,
+        previousCallSenders: Int,
+        previousMessageSenders: Int
+    ) {
+        prefs.edit()
+            .putBoolean(KEY_DND_ACTIVATED_BY_APP, activatedByApp)
+            .putInt(KEY_DND_PREV_FILTER, previousFilter)
+            .putInt(KEY_DND_PREV_CATEGORIES, previousCategories)
+            .putInt(KEY_DND_PREV_CALL_SENDERS, previousCallSenders)
+            .putInt(KEY_DND_PREV_MESSAGE_SENDERS, previousMessageSenders)
+            .apply()
+    }
+
+    fun clearDndRestoreState() {
+        prefs.edit()
+            .putBoolean(KEY_DND_ACTIVATED_BY_APP, false)
+            .remove(KEY_DND_PREV_FILTER)
+            .remove(KEY_DND_PREV_CATEGORIES)
+            .remove(KEY_DND_PREV_CALL_SENDERS)
+            .remove(KEY_DND_PREV_MESSAGE_SENDERS)
+            .apply()
     }
 
     fun savePendingSharedTasks(tasks: List<String>) {
@@ -371,6 +416,7 @@ class AppPreferences(context: Context) {
             .put("isOnboardingCompleted", snapshot.isOnboardingCompleted)
             .put("userName", snapshot.userName)
             .put("enableBreathingIntro", snapshot.enableBreathingIntro)
+            .put("autoDndEnabled", snapshot.autoDndEnabled)
             .put("lastTaskName", snapshot.lastTaskName)
             .put("quickChips", JSONArray(snapshot.quickChips))
             .put("taskUsageCounts", JSONObject().apply {
@@ -415,6 +461,7 @@ class AppPreferences(context: Context) {
             .putBoolean(KEY_IS_ONBOARDING_COMPLETED, root.optBoolean("isOnboardingCompleted", true))
             .putString(KEY_USER_NAME, root.optString("userName", ""))
             .putBoolean(KEY_ENABLE_BREATHING_INTRO, root.optBoolean("enableBreathingIntro", true))
+            .putBoolean(KEY_AUTO_DND_ENABLED, root.optBoolean("autoDndEnabled", false))
             .putString(KEY_LAST_TASK_NAME, root.optString("lastTaskName", ""))
 
         val lastDate = if (root.isNull("lastStreakDate")) null else root.optString("lastStreakDate", "")
@@ -632,6 +679,12 @@ class AppPreferences(context: Context) {
         const val KEY_HAS_SEEN_FIRST_GREETING = "has_seen_first_greeting"
         const val KEY_IS_FAST_TEST_MODE = "is_fast_test_mode"
         const val KEY_ENABLE_BREATHING_INTRO = "enable_breathing_intro"
+        const val KEY_AUTO_DND_ENABLED = "auto_dnd_enabled"
+        const val KEY_DND_ACTIVATED_BY_APP = "dnd_activated_by_app"
+        const val KEY_DND_PREV_FILTER = "dnd_prev_filter"
+        const val KEY_DND_PREV_CATEGORIES = "dnd_prev_categories"
+        const val KEY_DND_PREV_CALL_SENDERS = "dnd_prev_call_senders"
+        const val KEY_DND_PREV_MESSAGE_SENDERS = "dnd_prev_message_senders"
         const val KEY_PENDING_SHARED_DATE = "pending_shared_date"
         const val KEY_PENDING_SHARED_TASKS = "pending_shared_tasks"
         const val KEY_QUICK_CHIPS = "quick_chips"

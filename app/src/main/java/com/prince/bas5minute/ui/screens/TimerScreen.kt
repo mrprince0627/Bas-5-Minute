@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.prince.bas5minute.data.AppPreferences
+import com.prince.bas5minute.helpers.DndHelper
 import com.prince.bas5minute.service.TimerForegroundService
 import com.prince.bas5minute.ui.theme.ElectricLime
 import com.prince.bas5minute.ui.theme.ElectricLimeOnLight
@@ -148,6 +149,7 @@ fun TimerScreen(
     }
 
     val stopServiceCleanly: () -> Unit = {
+        DndHelper.restoreDnd(context, preferences)
         preferences.clearActiveTimer()
         val stopIntent = Intent(context, TimerForegroundService::class.java).apply {
             action = TimerForegroundService.ACTION_STOP
@@ -501,6 +503,7 @@ fun TimerScreen(
                             if (isHapticEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
+                            DndHelper.enableFocusDnd(context, preferences)
                             isFlowMode = true
                             isRunning = true
                         },
@@ -588,6 +591,12 @@ fun TimerScreen(
                                 startServiceWithEnd(nextEnd)
                             } else {
                                 stopServiceCleanly()
+                            }
+                        } else {
+                            if (nextRunning) {
+                                DndHelper.enableFocusDnd(context, preferences)
+                            } else {
+                                DndHelper.restoreDnd(context, preferences)
                             }
                         }
                         if (isHapticEnabled) {

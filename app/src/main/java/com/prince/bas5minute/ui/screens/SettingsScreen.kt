@@ -29,8 +29,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,12 +60,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.prince.bas5minute.BuildConfig
 import com.prince.bas5minute.helpers.BackupCryptoHelper
 import com.prince.bas5minute.helpers.BackupReadResult
+import com.prince.bas5minute.helpers.DndHelper
 import com.prince.bas5minute.ui.theme.AccentPresets
 
 const val DEVELOPER_NAME = "BOT"
-const val APP_VERSION = "1.0.0"
+const val APP_VERSION = BuildConfig.VERSION_NAME
 
 @Composable
 fun SettingsScreen(
@@ -71,16 +79,20 @@ fun SettingsScreen(
     useMaterialYou: Boolean,
     isHinglish: Boolean,
     enableBreathingIntro: Boolean,
+    autoDndEnabled: Boolean = false,
     isFastTestMode: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
     onSelectAccentIndex: (Int) -> Unit,
     onToggleMaterialYou: (Boolean) -> Unit,
     onToggleLanguage: (Boolean) -> Unit,
     onToggleBreathingIntro: (Boolean) -> Unit,
+    onToggleAutoDnd: (Boolean) -> Unit = {},
     onToggleFastTestMode: (Boolean) -> Unit,
     onExportBackupJson: () -> String,
     onRestoreBackupJson: (String) -> Unit,
     onReplayAppTour: () -> Unit,
+    isCheckingForUpdate: Boolean = false,
+    onCheckForUpdates: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,6 +109,35 @@ fun SettingsScreen(
 
     var pendingEncryptedImportContent by remember { mutableStateOf<String?>(null) }
     var importPassword by remember { mutableStateOf("") }
+
+    var showDndPermissionDialog by remember { mutableStateOf(false) }
+    var waitingForDndPermission by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, autoDndEnabled, waitingForDndPermission) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = DndHelper.hasDndAccess(context)
+                if (waitingForDndPermission) {
+                    waitingForDndPermission = false
+                    if (granted) {
+                        onToggleAutoDnd(true)
+                        Toast.makeText(
+                            context,
+                            if (isHinglish) "Auto DND chalu ho gaya" else "Auto Do Not Disturb enabled",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                } else if (autoDndEnabled && !granted) {
+                    onToggleAutoDnd(false)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -239,6 +280,33 @@ fun SettingsScreen(
                         subtitle = "Brief pause before the timer starts",
                         checked = enableBreathingIntro,
                         onCheckedChange = onToggleBreathingIntro
+                    )
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = hairline,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+
+                    SettingsToggleRow(
+                        title = if (isHinglish) "Auto DND Mode" else "Auto Do Not Disturb",
+                        subtitle = if (isHinglish) {
+                            "Task ke dauran notifications band (sirf calls aayengi)"
+                        } else {
+                            "Silence notifications during tasks (calls allowed)"
+                        },
+                        checked = autoDndEnabled && DndHelper.hasDndAccess(context),
+                        onCheckedChange = { wantEnabled ->
+                            if (wantEnabled) {
+                                if (DndHelper.hasDndAccess(context)) {
+                                    onToggleAutoDnd(true)
+                                } else {
+                                    showDndPermissionDialog = true
+                                }
+                            } else {
+                                onToggleAutoDnd(false)
+                            }
+                        }
                     )
 
                     HorizontalDivider(
@@ -486,6 +554,70 @@ fun SettingsScreen(
             }
         }
 
+        // Updates Section
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Updates",
+                color = colors.onSurfaceVariant,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+
+            Surface(
+                color = softSurface,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isCheckingForUpdate, onClick = onCheckForUpdates)
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Check for Updates",
+                                color = colors.onSurface,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (isCheckingForUpdate) {
+                                    "Checking GitHub Releases..."
+                                } else {
+                                    "Current version v$APP_VERSION"
+                                },
+                                color = colors.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    if (isCheckingForUpdate) {
+                        CircularProgressIndicator(
+                            color = colors.primary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // About Section (Clean flat layout)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -539,6 +671,67 @@ fun SettingsScreen(
                 AboutInfoRow(label = "Developer", value = DEVELOPER_NAME)
             }
         }
+    }
+
+    // Do Not Disturb Access Permission Explanation Dialog
+    if (showDndPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showDndPermissionDialog = false },
+            containerColor = colors.surface,
+            titleContentColor = colors.onSurface,
+            textContentColor = colors.onSurfaceVariant,
+            title = {
+                Text(
+                    text = if (isHinglish) "DND Access Chahiye" else "Allow Do Not Disturb Access",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Text(
+                    text = if (isHinglish) {
+                        "Focus task ke dauran app notifications band rakhne aur sirf phone calls allow karne ke liye Do Not Disturb access grant karein."
+                    } else {
+                        "To silence app notifications during focus tasks while still letting phone calls through, grant Do Not Disturb access to Bas 5 Minute."
+                    },
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = colors.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDndPermissionDialog = false
+                        waitingForDndPermission = true
+                        runCatching {
+                            context.startActivity(DndHelper.buildDndAccessSettingsIntent())
+                        }.onFailure {
+                            waitingForDndPermission = false
+                            Toast.makeText(
+                                context,
+                                if (isHinglish) "Settings nahi khul saki" else "Could not open DND settings",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                ) {
+                    Text(
+                        text = if (isHinglish) "Settings Kholein" else "Open Settings",
+                        color = colors.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDndPermissionDialog = false }) {
+                    Text(
+                        text = if (isHinglish) "Abhi Nahi" else "Not Now",
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            }
+        )
     }
 
     // Export Backup Password Dialog

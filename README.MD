@@ -46,7 +46,7 @@ Bas 5 Minute is an ultra-lightweight, fast, and 100% offline first Android produ
 • Bilingual Support (English & Hinglish): Switch seamlessly between English and Hinglish anytime in Settings.
 • Clean Shareable Progress Card: Generate sleek dark/light PNG summary cards of your streak and focus time to share on WhatsApp Status or Instagram Stories.
 
-⚡ System Integrations & 100% Offline Privacy
+⚡ System Integrations & Open source and privacy Focused 
 
 • Home Screen Widget: Clean, fixed-layout widget to check your streak and start a session directly from your home screen.
 • App Shortcuts & Share-Sheet Receiver: Long-press the app icon to launch Padhai, Coding, or Quick Focus directly, or share links from Chrome/YouTube straight into your task list.

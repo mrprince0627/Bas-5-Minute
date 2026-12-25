@@ -21,6 +21,7 @@ import androidx.core.app.ServiceCompat
 import com.prince.bas5minute.MainActivity
 import com.prince.bas5minute.R
 import com.prince.bas5minute.data.AppPreferences
+import com.prince.bas5minute.helpers.DndHelper
 import com.prince.bas5minute.widget.QuickStartWidgetProvider
 import java.util.Locale
 
@@ -90,6 +91,7 @@ class TimerForegroundService : Service() {
                     totalSeconds = totalSeconds,
                     taskName = activeTaskName
                 )
+                DndHelper.enableFocusDnd(applicationContext, preferences)
 
                 val initialRemaining = ((endTimestampMillis - System.currentTimeMillis() + 999L) / 1000L)
                     .toInt()
@@ -151,6 +153,7 @@ class TimerForegroundService : Service() {
     private fun stopAndReset() {
         isTicking = false
         handler.removeCallbacks(tickRunnable)
+        DndHelper.restoreDnd(applicationContext, preferences)
         preferences.clearActiveTimer()
         QuickStartWidgetProvider.updateAllWidgets(
             context = this,
@@ -164,6 +167,7 @@ class TimerForegroundService : Service() {
     private fun onTimerComplete() {
         isTicking = false
         handler.removeCallbacks(tickRunnable)
+        DndHelper.restoreDnd(applicationContext, preferences)
         preferences.clearActiveTimer()
         QuickStartWidgetProvider.updateAllWidgets(
             context = this,
